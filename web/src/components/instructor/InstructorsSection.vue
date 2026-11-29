@@ -70,7 +70,7 @@ watch(page, async () => {
             </div>
             <p class="headline">{{ i.headline }}</p>
             <div v-if="i.expertise.length" class="tags">
-              <span v-for="t in i.expertise.slice(0, 4)" :key="t" class="tag">{{ t }}</span>
+              <span v-for="tag in i.expertise.slice(0, 4)" :key="tag" class="tag">{{ tag }}</span>
               <span v-if="i.expertise.length > 4" class="tag">+{{ i.expertise.length - 4 }}</span>
             </div>
             <span class="more">View profile →</span>

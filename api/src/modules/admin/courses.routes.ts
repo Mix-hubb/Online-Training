@@ -19,7 +19,9 @@
 //                                         PUBLISHED -> DRAFT | ARCHIVED, ARCHIVED -> PUBLISHED (approved before) | DRAFT
 //   POST   /admin/courses/:id/approve     ADMIN: IN_REVIEW -> PUBLISHED, owner notified
 //   POST   /admin/courses/:id/reject      ADMIN { reason }: IN_REVIEW -> DRAFT with reviewNote, owner notified
-// Older courses without an owner stay fully admin-managed (status changes as before).
+//   POST   /admin/courses/:id/transfer    ADMIN { userId }: give an older course without an owner to an approved
+//                                         instructor (2026-11-30). They then manage all of it; going public needs review.
+// Older courses without an owner stay fully admin-managed (status changes as before) until transferred.
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
@@ -334,6 +336,34 @@ coursesAdminRouter.post(
     await prisma.course.update({ where: { id: c.id }, data: { introVideoId: v.providerVideoId } });
     await writeAudit(req.user!.id, 'course.intro_upload', 'Course', c.id);
     res.json(v);
+  }),
+);
+
+coursesAdminRouter.post(
+  '/courses/:id/transfer',
+  h(async (req, res) => {
+    assertAdmin(req.user);
+    const { userId } = body(req, z.object({ userId: z.string().min(1) }));
+    const c = await prisma.course.findUnique({ where: { id: req.params.id } });
+    if (!c) throw new AppError('NOT_FOUND', 404);
+    if (c.ownerId) throw new AppError('VALIDATION_FAILED', 409, 'This course already belongs to an instructor');
+    const u = await prisma.user.findFirst({
+      where: { id: userId, role: 'INSTRUCTOR', status: 'ACTIVE', instructorProfile: { status: 'APPROVED' } },
+    });
+    if (!u) throw new AppError('VALIDATION_FAILED', 400, 'Pick an approved instructor');
+    await prisma.$transaction(async (tx) => {
+      // Guarded update: two admins transferring at once cannot both win.
+      const n = await tx.course.updateMany({ where: { id: c.id, ownerId: null }, data: { ownerId: u.id } });
+      if (n.count !== 1) throw new AppError('VALIDATION_FAILED', 409, 'This course already belongs to an instructor');
+      await tx.courseInstructor.upsert({
+        where: { courseId_userId: { courseId: c.id, userId: u.id } },
+        create: { courseId: c.id, userId: u.id, assignedBy: req.user!.id },
+        update: {},
+      });
+      await notify(u.id, `You now own the course "${c.title}". You can edit everything in it.`, `/instructor/courses/${c.id}`, tx);
+      await writeAudit(req.user!.id, 'course.transfer', 'Course', c.id, { to: u.id }, tx);
+    });
+    res.json(await loadFull(c.id));
   }),
 );
 

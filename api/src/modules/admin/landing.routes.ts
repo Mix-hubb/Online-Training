@@ -6,6 +6,8 @@
 //   PUT    /admin/banners/order      { ids }
 //   GET    /admin/landing            (all sections, "bank" excluded)
 //   PUT    /admin/landing            { sections: [{ key, content, isVisible, order }] }
+//                                    section "instructors": { pinnedIds: string[] } (approved instructors only, max 24)
+//   GET    /admin/instructor-options   approved, active instructors (pin on the landing page, course transfer)
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
@@ -14,6 +16,7 @@ import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { body } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
+import { MAX_PINNED_INSTRUCTORS } from '../landing/landing.service.js';
 
 export const landingAdminRouter = Router();
 
@@ -70,6 +73,23 @@ landingAdminRouter.delete(
   }),
 );
 
+const approvedInstructor = { role: 'INSTRUCTOR', status: 'ACTIVE', instructorProfile: { status: 'APPROVED' } } satisfies Prisma.UserWhereInput;
+
+landingAdminRouter.get(
+  '/instructor-options',
+  h(async (_req, res) =>
+    res.json(
+      (
+        await prisma.user.findMany({
+          where: approvedInstructor,
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          select: { id: true, name: true, avatarUrl: true, instructorProfile: { select: { headline: true } } },
+        })
+      ).map((u) => ({ id: u.id, name: u.name, avatarUrl: u.avatarUrl, headline: u.instructorProfile?.headline ?? null })),
+    ),
+  ),
+);
+
 landingAdminRouter.get(
   '/landing',
   h(async (_req, res) => res.json(await prisma.landingSection.findMany({ where: { key: { not: 'bank' } }, orderBy: { order: 'asc' } }))),
@@ -91,6 +111,15 @@ landingAdminRouter.put(
         ),
       }),
     );
+    const pin = sections.find((s) => s.key === 'instructors');
+    if (pin) {
+      const ids = z.array(z.string()).max(MAX_PINNED_INSTRUCTORS).safeParse(pin.content.pinnedIds ?? []);
+      if (!ids.success) throw new AppError('VALIDATION_FAILED', 400, `Pin up to ${MAX_PINNED_INSTRUCTORS} instructors`);
+      const unique = [...new Set(ids.data)];
+      const found = await prisma.user.count({ where: { ...approvedInstructor, id: { in: unique } } });
+      if (found !== unique.length) throw new AppError('VALIDATION_FAILED', 400, 'Only approved instructors can be pinned');
+      pin.content = { pinnedIds: unique };
+    }
     await prisma.$transaction(
       sections.map((s) =>
         prisma.landingSection.upsert({

@@ -15,6 +15,14 @@ export const assign = (courseId: string, userId: string, sharePercentBp = 0) =>
 export const setShare = (courseId: string, userId: string, sharePercentBp: number) =>
   patch<CourseInstructorRow[]>(`/admin/courses/${courseId}/instructors/${userId}`, { sharePercentBp });
 export const unassign = (courseId: string, userId: string) => del<CourseInstructorRow[]>(`/admin/courses/${courseId}/instructors/${userId}`);
+/** Approved, active instructors: for pinning on the landing page and course transfer. */
+export interface InstructorOption {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  headline: string | null;
+}
+export const options = () => get<InstructorOption[]>('/admin/instructor-options');
 export const makeInstructor = (userId: string) => post(`/admin/users/${userId}/make-instructor`);
 export const removeInstructor = (userId: string) => post(`/admin/users/${userId}/remove-instructor`);
 

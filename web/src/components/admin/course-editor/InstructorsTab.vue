@@ -77,7 +77,7 @@ async function remove(id: string) {
   <section class="panel pa-6 d-flex flex-column ga-4" style="max-width: 820px" aria-labelledby="ins-h">
     <div>
       <h2 id="ins-h" class="h3">Instructors</h2>
-      <p class="ma-0 mt-1 text-body-2 text-muted">Up to 2 per course. They can see learners, grade and answer questions. They cannot edit content. To add a new instructor, open <router-link to="/admin/instructors">Instructors</router-link>.</p>
+      <p class="ma-0 mt-1 text-body-2 text-muted">Up to 2 per course. They can see learners, grade and answer questions. To let an instructor edit everything, use Transfer to instructor at the top. To add a new instructor, open <router-link to="/admin/instructors">Instructors</router-link>.</p>
     </div>
 
     <div class="callout">

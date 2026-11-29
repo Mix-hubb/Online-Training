@@ -1,5 +1,6 @@
 // Public instructor directory (2026-11-27). No sign-in needed. Only APPROVED instructors are listed.
-//   GET /instructors?q&page          profile cards: name, avatar, headline, expertise, published course count
+//   GET /instructors?q&page          profile cards: name, avatar, headline, expertise, published course count.
+//                                    Instructors pinned on the landing page come first (pin order), then the rest by name.
 //   GET /instructors/:id             profile, the documents the instructor marked public (signed URLs),
 //                                    PUBLISHED courses they own or co-teach
 // Never returns email, phone, private documents or revenue share.
@@ -12,6 +13,7 @@ import { AppError } from '../../lib/errors.js';
 import { paged } from '../../lib/pagination.js';
 import { cardInclude, catalogOrder, courseCard } from '../catalog/catalog.service.js';
 import { docView } from './profile.service.js';
+import { pinnedInstructorIds } from '../landing/landing.service.js';
 
 export const publicInstructorsRouter = Router();
 
@@ -44,22 +46,34 @@ publicInstructorsRouter.get(
           }
         : {}),
     };
-    const [rows, total] = await Promise.all([
-      prisma.user.findMany({
-        where,
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip: (q.page - 1) * q.pageSize,
-        take: q.pageSize,
-        select: {
-          id: true,
-          name: true,
-          avatarUrl: true,
-          instructorProfile: { select: { headline: true, expertise: true } },
-          _count: { select: { teaches: { where: { course: { status: 'PUBLISHED' } } } } },
-        },
-      }),
+    const select = {
+      id: true,
+      name: true,
+      avatarUrl: true,
+      instructorProfile: { select: { headline: true, expertise: true } },
+      _count: { select: { teaches: { where: { course: { status: 'PUBLISHED' as const } } } } },
+    } satisfies Prisma.UserSelect;
+    const pins = await pinnedInstructorIds();
+    const [pinnedRows, total] = await Promise.all([
+      pins.length ? prisma.user.findMany({ where: { AND: [where, { id: { in: pins } }] }, select }) : Promise.resolve([]),
       prisma.user.count({ where }),
     ]);
+    pinnedRows.sort((a, b) => pins.indexOf(a.id) - pins.indexOf(b.id));
+    // Page through the pinned list first, then the others by name.
+    const offset = (q.page - 1) * q.pageSize;
+    const head = pinnedRows.slice(offset, offset + q.pageSize);
+    const take = q.pageSize - head.length;
+    const rest = take
+      ? await prisma.user.findMany({
+          where: { AND: [where, { id: { notIn: pinnedRows.map((u) => u.id) } }] },
+          orderBy: [{ name: 'asc' }, { id: 'asc' }],
+          skip: Math.max(0, offset - pinnedRows.length),
+          take,
+          select,
+        })
+      : [];
+    const pinnedSet = new Set(pinnedRows.map((u) => u.id));
+    const rows = [...head, ...rest];
     res.json(
       paged(
         rows.map((u) => ({
@@ -69,6 +83,7 @@ publicInstructorsRouter.get(
           headline: u.instructorProfile?.headline ?? null,
           expertise: u.instructorProfile?.expertise ?? [],
           courseCount: u._count.teaches,
+          pinned: pinnedSet.has(u.id),
         })),
         total,
         q,

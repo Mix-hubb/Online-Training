@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Home page CMS: banners (add, reorder, hide, delete), hero texts, partner logo section, footer contact.
+// Home page CMS: banners (add, reorder, hide, delete), hero texts, partner logo section, footer contact,
+// pinned instructors (2026-11-30: section "instructors" { pinnedIds }, listed first on the home page).
 import { computed, onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import ImageUpload from '@/components/admin/ImageUpload.vue';
 import * as api from '@/api/admin/landing';
+import * as insApi from '@/api/admin/instructors';
 import { errorMessage } from '@/api/client';
 import { useLanding } from '@/composables/useLanding';
 
@@ -17,16 +19,43 @@ const err = ref('');
 const ok = ref(false);
 const adding = ref(false);
 const { load: reloadLanding } = useLanding();
+const MAX_PINS = 24;
+const instructors = ref<insApi.InstructorOption[]>([]);
+const pickIns = ref<string | null>(null);
 
 async function load() {
-  [banners.value, sections.value] = await Promise.all([api.banners(), api.sections()]);
-  for (const key of ['hero', 'partners', 'footer']) if (!sections.value.find((s) => s.key === key)) sections.value.push({ key, content: {}, isVisible: true, order: sections.value.length });
+  [banners.value, sections.value, instructors.value] = await Promise.all([api.banners(), api.sections(), insApi.options()]);
+  for (const key of ['hero', 'partners', 'footer', 'instructors']) if (!sections.value.find((s) => s.key === key)) sections.value.push({ key, content: {}, isVisible: true, order: sections.value.length });
 }
 onMounted(load);
 const sec = (k: string) => computed(() => sections.value.find((s) => s.key === k)!);
 const hero = sec('hero');
 const partners = sec('partners');
 const footer = sec('footer');
+const insSec = sec('instructors');
+const byId = computed(() => new Map(instructors.value.map((i) => [i.id, i])));
+/** Pinned ids still pointing at an approved instructor (one removed or no longer approved drops out on save). */
+const pinnedIds = computed<string[]>(() => {
+  const raw = insSec.value?.content.pinnedIds;
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === 'string' && byId.value.has(id)) : [];
+});
+const unpinned = computed(() => instructors.value.filter((i) => !pinnedIds.value.includes(i.id)));
+function setPins(ids: string[]) {
+  insSec.value.content = { ...insSec.value.content, pinnedIds: ids };
+}
+function addPin() {
+  if (!pickIns.value || pinnedIds.value.length >= MAX_PINS) return;
+  setPins([...pinnedIds.value, pickIns.value]);
+  pickIns.value = null;
+}
+function movePin(i: number, d: -1 | 1) {
+  const ids = [...pinnedIds.value];
+  const j = i + d;
+  if (j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
+  setPins(ids);
+}
+const unpin = (id: string) => setPins(pinnedIds.value.filter((x) => x !== id));
 const field = (s: api.Section, k: string) => String(s.content[k] ?? '');
 
 async function addBanner() {
@@ -59,6 +88,8 @@ async function move(i: number, d: -1 | 1) {
 async function saveSections() {
   err.value = '';
   try {
+    // Drop pins whose instructor is gone, so the save is not refused for them.
+    if (insSec.value) setPins(pinnedIds.value);
     sections.value = await api.saveSections(sections.value);
     ok.value = true;
     void reloadLanding(true);
@@ -75,7 +106,7 @@ function setField(s: api.Section, k: string, v: string) {
   <div class="admin-page d-flex flex-column ga-6">
     <AdminPageHeader title="Landing page" subtitle="Manage the home page banners and text.">
       <v-btn variant="outlined" to="/">Preview home page</v-btn>
-      <v-btn v-if="hero && footer && partners" color="primary" @click="saveSections">Save changes</v-btn>
+      <v-btn v-if="hero && footer && partners && insSec" color="primary" @click="saveSections">Save changes</v-btn>
     </AdminPageHeader>
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>
 
@@ -114,7 +145,7 @@ function setField(s: api.Section, k: string, v: string) {
       <p class="ma-0 text-caption text-muted">Use 16:9 images, 1920 × 1080 px or larger, with the subject near the middle (the edges are cropped on some screens). Banners show in this order on the home page.</p>
     </section>
 
-    <template v-if="hero && footer && partners">
+    <template v-if="hero && footer && partners && insSec">
       <section class="panel pa-6 d-flex flex-column ga-1" aria-labelledby="hero-h">
         <h2 id="hero-h" class="h2 mb-1">Home page text</h2>
         <p class="text-caption text-muted mb-3">Shown at the top of the home page when there are no banners.</p>
@@ -131,6 +162,47 @@ function setField(s: api.Section, k: string, v: string) {
             <v-switch v-model="partners.isVisible" color="primary" hide-details density="compact" :label="partners.isVisible ? 'Visible' : 'Hidden'" class="flex-grow-0" />
           </li>
         </ul>
+      </section>
+
+      <section class="panel pa-6 d-flex flex-column ga-3" aria-labelledby="pin-h">
+        <div>
+          <h2 id="pin-h" class="h2">Pinned instructors</h2>
+          <p class="ma-0 mt-1 text-caption text-muted">
+            The home page lists these instructors first, in this order, then everyone else by name. Up to {{ MAX_PINS }}. Click Save changes at the top when you are done.
+          </p>
+        </div>
+        <div class="d-flex flex-wrap align-center ga-3">
+          <v-autocomplete
+            v-model="pickIns"
+            :items="unpinned"
+            item-title="name"
+            item-value="id"
+            label="Add an instructor"
+            no-data-text="No more approved instructors"
+            hide-details
+            density="comfortable"
+            style="flex: 1 1 260px; max-width: 420px"
+          >
+            <template #item="{ props: p, item }">
+              <v-list-item v-bind="p" :subtitle="item.raw.headline ?? undefined" />
+            </template>
+          </v-autocomplete>
+          <v-btn color="primary" variant="flat" :disabled="!pickIns || pinnedIds.length >= MAX_PINS" @click="addPin">Pin</v-btn>
+        </div>
+        <div v-if="!pinnedIds.length" class="text-body-2 text-muted">No pinned instructors. The home page lists everyone by name.</div>
+        <ol v-else class="rows">
+          <li v-for="(id, i) in pinnedIds" :key="id">
+            <span class="order">
+              <button type="button" class="arrow" :disabled="i === 0" :aria-label="`Move ${byId.get(id)?.name} up`" @click="movePin(i, -1)">▲</button>
+              <button type="button" class="arrow" :disabled="i === pinnedIds.length - 1" :aria-label="`Move ${byId.get(id)?.name} down`" @click="movePin(i, 1)">▼</button>
+            </span>
+            <span class="info">
+              <span class="d-block font-weight-bold text-truncate">{{ i + 1 }}. {{ byId.get(id)?.name }}</span>
+              <span class="d-block text-caption text-muted text-truncate">{{ byId.get(id)?.headline }}</span>
+            </span>
+            <button type="button" class="row-link danger" @click="unpin(id)">Unpin</button>
+          </li>
+        </ol>
       </section>
 
       <section class="panel pa-6 d-flex flex-column ga-1" aria-labelledby="ft-h">

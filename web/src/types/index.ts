@@ -374,6 +374,8 @@ export interface InstructorCard {
   headline: string | null;
   expertise: string[];
   courseCount: number;
+  /** Pinned by an admin on the landing page: listed first. */
+  pinned: boolean;
 }
 export interface PublicInstructor {
   id: string;

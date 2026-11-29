@@ -108,5 +108,7 @@ export const unpin = (id: string) => del<PinnedCourse[]>(`/admin/courses/${id}/p
 export const reorderPins = (ids: string[]) => put<PinnedCourse[]>('/admin/courses/pins', { ids });
 // Admin review of instructor courses (IN_REVIEW -> PUBLISHED, or back to DRAFT with a note).
 export const approve = (id: string) => post<AdminCourse>(`/admin/courses/${id}/approve`);
+/** Older course without an owner -> an approved instructor, who then manages all of it (2026-11-30). */
+export const transfer = (id: string, userId: string) => post<AdminCourse>(`/admin/courses/${id}/transfer`, { userId });
 export const reject = (id: string, reason: string) => post<AdminCourse>(`/admin/courses/${id}/reject`, { reason });
 export const introUploadInit = (id: string) => post<{ providerVideoId: string; uploadUrl: string; uploadHeaders?: Record<string, string> }>(`${scope()}/courses/${id}/intro-upload-init`);

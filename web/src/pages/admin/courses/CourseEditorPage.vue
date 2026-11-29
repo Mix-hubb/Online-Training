@@ -14,6 +14,7 @@ import InstructorsTab from '@/components/admin/course-editor/InstructorsTab.vue'
 import TeamTab from '@/components/admin/course-editor/TeamTab.vue';
 import LearnersTable from '@/components/staff/LearnersTable.vue';
 import * as api from '@/api/admin/courses';
+import * as insApi from '@/api/admin/instructors';
 import * as grading from '@/api/admin/grading';
 import { scope } from '@/api/admin/scope';
 import { errorMessage } from '@/api/client';
@@ -30,6 +31,11 @@ const tab = ref(String(route.query.tab ?? 'details'));
 const learners = ref<grading.LearnerRow[] | null>(null);
 const confirmDelete = ref(false);
 const confirmSubmit = ref(false);
+// Admin: give an older course without an owner to an instructor (2026-11-30).
+const transferOpen = ref(false);
+const transferTo = ref<string | null>(null);
+const transferring = ref(false);
+const instructorOptions = ref<insApi.InstructorOption[]>([]);
 const err = ref('');
 const isNew = computed(() => !route.params.id);
 const listPath = asInstructor ? '/instructor' : '/admin/courses';
@@ -80,6 +86,30 @@ async function setStatus(s: CourseStatus) {
     err.value = errorMessage(e);
   }
 }
+async function openTransfer() {
+  err.value = '';
+  transferTo.value = null;
+  transferOpen.value = true;
+  try {
+    instructorOptions.value = await insApi.options();
+  } catch (e) {
+    err.value = errorMessage(e);
+  }
+}
+async function transfer() {
+  if (!transferTo.value) return;
+  transferring.value = true;
+  try {
+    const c = await api.transfer(course.value!.id, transferTo.value);
+    transferOpen.value = false;
+    await router.replace(`/admin/courses/${c.id}/preview`);
+  } catch (e) {
+    transferOpen.value = false;
+    err.value = errorMessage(e);
+  } finally {
+    transferring.value = false;
+  }
+}
 async function remove() {
   try {
     await api.remove(course.value!.id);
@@ -121,6 +151,7 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
           <v-btn variant="text" color="error" @click="confirmDelete = true">Delete</v-btn>
         </template>
         <template v-else-if="!asInstructor">
+          <v-btn variant="outlined" prepend-icon="mdi-account-arrow-right-outline" @click="openTransfer">Transfer to instructor</v-btn>
           <v-btn v-if="course.status === 'PUBLISHED'" variant="outlined" @click="setStatus('DRAFT')">Unpublish</v-btn>
           <v-btn v-if="course.status !== 'ARCHIVED'" variant="outlined" @click="setStatus('ARCHIVED')">Archive</v-btn>
           <v-btn v-if="course.status !== 'PUBLISHED'" color="primary" @click="setStatus('PUBLISHED')">Publish</v-btn>
@@ -139,7 +170,10 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
       <div v-else-if="course.status === 'DRAFT'" class="callout" role="status">
         Draft: only you and your co-instructors can see it. Add lessons, then send it for review.
       </div>
-      <div v-if="!isOwner" class="callout" role="status">
+      <div v-if="!course.ownerId" class="callout" role="status">
+        An admin manages this course. You can edit the final test; ask an admin to transfer the course to you to edit the rest.
+      </div>
+      <div v-else-if="!isOwner" class="callout" role="status">
         You are a co-instructor: you can edit lessons and the final test. {{ course.owner?.name ?? 'The owner' }} manages details, price and the team.
       </div>
     </template>
@@ -152,7 +186,9 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
       <fieldset v-if="tab === 'details'" class="plain" :disabled="!isOwner">
         <DetailsTab :course="course" @saved="onSaved" />
       </fieldset>
-      <LessonsTab v-else-if="tab === 'lessons'" :course="course" @changed="load" />
+      <fieldset v-else-if="tab === 'lessons'" class="plain" :disabled="asInstructor && !course.ownerId">
+        <LessonsTab :course="course" @changed="load" />
+      </fieldset>
       <FinalTestTab v-else-if="tab === 'test'" :course="course" @changed="load" />
       <TeamTab v-else-if="tab === 'team'" :course="course" :owner="isOwner" />
       <InstructorsTab v-else-if="tab === 'instructors'" :course="course" />
@@ -163,6 +199,22 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
     </template>
     <ConfirmDialog v-model="confirmDelete" title="Delete this course?" danger confirm-label="Delete" @confirm="remove">
       Courses with learners or orders cannot be deleted; archive them instead.
+    </ConfirmDialog>
+    <ConfirmDialog v-model="transferOpen" title="Transfer this course?" confirm-label="Transfer" :loading="transferring" @confirm="transfer">
+      <p class="mb-4">The instructor becomes the owner and can edit everything: details, price, lessons, the final test and the team. If they take it off the site, putting it back needs an admin review. Sales then pay the instructor's own revenue share. You cannot undo this here.</p>
+      <v-autocomplete
+        v-model="transferTo"
+        :items="instructorOptions"
+        item-title="name"
+        item-value="id"
+        label="Approved instructor"
+        no-data-text="No approved instructors"
+        hide-details
+      >
+        <template #item="{ props: p, item }">
+          <v-list-item v-bind="p" :subtitle="item.raw.headline ?? undefined" />
+        </template>
+      </v-autocomplete>
     </ConfirmDialog>
     <ConfirmDialog v-model="confirmSubmit" title="Send this course for review?" confirm-label="Send for review" @confirm="setStatus('IN_REVIEW')">
       An admin checks the course and publishes it. You can keep editing while it waits.
