@@ -337,6 +337,9 @@ export interface Payout {
   paidAt: string;
   reference: string | null;
   note: string | null;
+  /** Short-lived link to the wire transfer slip (PDF or image); null when the admin attached none. */
+  slipUrl: string | null;
+  slipMime: string | null;
   partner?: { id: string; name: string };
   _count?: { entries: number };
 }
@@ -387,4 +390,22 @@ export interface PublicInstructor {
   approvedAt: string | null;
   documents: InstructorDoc[];
   courses: CourseCard[];
+}
+
+/** Wire transfer (SWIFT) details where the company sends an instructor's or partner's payouts (2026-12-01). */
+export interface PayoutAccountInput {
+  accountHolderName: string;
+  beneficiaryAddress: string;
+  bankName: string;
+  bankAddress: string | null;
+  bankCountry: string;
+  swiftBic: string;
+  accountNumber: string;
+  routingCode: string | null;
+  currency: string | null;
+  intermediaryBank: string | null;
+  note: string | null;
+}
+export interface PayoutAccount extends PayoutAccountInput {
+  updatedAt: string;
 }

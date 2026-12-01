@@ -3,6 +3,7 @@
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
+import { storage } from '../../providers/storage/index.js';
 
 export const reportQuery = z.object({
   from: z.coerce.date().optional(),
@@ -155,10 +156,20 @@ export function toCsv(rows: Awaited<ReturnType<typeof revenueRows>>, opts: { inc
   return [head.join(','), ...lines].join('\n') + '\n';
 }
 
+const SLIP_URL_TTL = 600;
+
+/** Payouts, newest first. slipUrl: short-lived link to the transfer slip (null when none); the storage key stays private. */
 export async function payoutsOf(partnerId?: string) {
-  return prisma.partnerPayout.findMany({
+  const rows = await prisma.partnerPayout.findMany({
     where: partnerId ? { partnerId } : {},
     orderBy: { paidAt: 'desc' },
     include: { partner: { select: { id: true, name: true } }, _count: { select: { entries: true } } },
   });
+  return Promise.all(
+    rows.map(async ({ slipKey, slipMime, ...r }) => ({
+      ...r,
+      slipMime,
+      slipUrl: slipKey ? await storage.signedUrl(slipKey, SLIP_URL_TTL) : null,
+    })),
+  );
 }

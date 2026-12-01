@@ -1,6 +1,6 @@
 // API: revenue report, balances, payouts.
 import { download, get, post, qs } from '../client';
-import type { Payout, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
+import type { FileUpload, Payout, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
 
 export interface RevenueQuery {
   from?: string;
@@ -16,3 +16,7 @@ export const csv = (q: RevenueQuery) => download(`/admin/revenue.csv${qs({ ...q 
 export const balances = () => get<{ partnerId: string; partnerName: string; currency: string; outstandingMinor: number; entries: number }[]>('/admin/revenue/balances');
 export const markPaid = (p: { partnerId: string; currency: string; reference?: string; note?: string; periodTo?: string }) => post<Payout>('/admin/revenue/payouts', p);
 export const payouts = (partner?: string) => get<Payout[]>('/admin/revenue/payouts', { partner });
+/** Attach or replace the transfer slip: PDF, JPG, PNG or WebP, up to SLIP_MAX_MB. */
+export const attachSlip = (payoutId: string, file: FileUpload) => post<Payout>(`/admin/revenue/payouts/${payoutId}/slip`, { file });
+export const SLIP_MAX_MB = 5;
+export const SLIP_ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';

@@ -1,6 +1,7 @@
-// API: admin grading + shared learner/grading types.
+// API: course learners + grading types shared with the instructor grading page.
+// Admins no longer grade (admin grading page removed 2026-12-01); instructors grade via api/instructor.ts.
 import { scope } from './scope';
-import { get, post } from '../client';
+import { get } from '../client';
 
 export interface GradingRow {
   attemptId: string;
@@ -39,8 +40,4 @@ export interface LearnerRow {
   certificate: string | null;
 }
 
-export const queue = () => get<GradingRow[]>('/admin/grading');
-export const attempt = (id: string) => get<GradingAttempt>(`/admin/grading/${id}`);
-export const grade = (id: string, grades: { questionId: string; points: number; comment?: string }[]) =>
-  post<{ score: number; maxScore: number; passed: boolean }>(`/admin/grading/${id}`, { grades });
 export const learners = (courseId: string) => get<LearnerRow[]>(`${scope()}/courses/${courseId}/learners`);

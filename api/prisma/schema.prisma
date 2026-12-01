@@ -494,9 +494,32 @@ model Partner {
   sharePercentBp Int      @default(0)
   createdAt      DateTime @default(now())
 
-  user    User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
-  entries RevenueEntry[]
-  payouts PartnerPayout[]
+  user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  entries       RevenueEntry[]
+  payouts       PartnerPayout[]
+  payoutAccount PayoutAccount?
+}
+
+// Wire transfer (SWIFT) details for a partner's or instructor's payouts (2026-12-01). Entered by the instructor
+// or partner themselves (GET/PUT /me/payout-account); read by admins when they make the transfer.
+// Private: never in partner lists, revenue rows or audit data (the audit log records only which fields changed).
+model PayoutAccount {
+  partnerId          String   @id
+  accountHolderName  String // beneficiary name, exactly as on the bank account
+  beneficiaryAddress String // account holder's address: street, city, postcode, country
+  bankName           String
+  bankAddress        String? // branch address
+  bankCountry        String // ISO 3166-1 alpha-2, e.g. TH, US
+  swiftBic           String // 8 or 11 characters
+  accountNumber      String // account number or IBAN
+  routingCode        String? // ABA (US), sort code (UK), IFSC (IN), BSB (AU)... only when the bank needs one
+  currency           String? // currency the account receives, ISO 4217 (USD, THB...)
+  intermediaryBank   String? // intermediary / correspondent bank (name + SWIFT), only when the bank needs one
+  note               String? // anything else the admin should know
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
 }
 
 model RevenueEntry {
@@ -537,6 +560,9 @@ model PartnerPayout {
   paidAt     DateTime
   reference  String?
   note       String?
+  // Transfer slip (PDF or image) the admin attaches, in PRIVATE storage; the payee sees it on their payouts (2026-12-01).
+  slipKey    String?
+  slipMime   String?
   createdBy  String? // admin user id
   createdAt  DateTime  @default(now())
 

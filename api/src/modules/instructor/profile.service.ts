@@ -26,8 +26,8 @@ export const documentInput = z.object({
 });
 export type DocumentInput = z.infer<typeof documentInput>;
 
-/** PDF or JPG/PNG/WebP by magic bytes. */
-async function decodeDocument(file: FileInput) {
+/** PDF or JPG/PNG/WebP by magic bytes. Also used for payout transfer slips. */
+export async function decodeDocument(file: FileInput) {
   const b64 = file.dataBase64.replace(/^data:[^;]+;base64,/, '');
   if (Math.floor((b64.length * 3) / 4) > MAX_FILE_BYTES + 3) throw new AppError('ATTACHMENT_TOO_LARGE', 413, 'Each document must be 5 MB or smaller');
   const buffer = Buffer.from(b64, 'base64');

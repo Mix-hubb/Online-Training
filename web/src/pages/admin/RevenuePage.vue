@@ -4,6 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import RevenueTotalsCards from '@/components/revenue/RevenueTotalsCards.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import PayoutsTable from '@/components/revenue/PayoutsTable.vue';
+import PayoutAccountDetails from '@/components/revenue/PayoutAccountDetails.vue';
 import RevenueTable from '@/components/revenue/RevenueTable.vue';
 import RevenueChart from '@/components/revenue/RevenueChart.vue';
 import RevenuePeriod from '@/components/revenue/RevenuePeriod.vue';
@@ -11,8 +12,8 @@ import { periodLabel, periodQuery, thisMonth, type Period } from '@/utils/period
 import * as api from '@/api/admin/revenue';
 import * as partnersApi from '@/api/admin/partners';
 import * as coursesApi from '@/api/admin/courses';
-import { errorMessage } from '@/api/client';
-import type { Payout, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
+import { errorMessage, fileToBase64 } from '@/api/client';
+import type { Payout, PayoutAccount, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
 import { money } from '@/utils/format';
 
 const tab = ref('ledger');
@@ -29,8 +30,29 @@ const payouts = ref<Payout[]>([]);
 const partners = ref<partnersApi.PartnerRow[]>([]);
 const courses = ref<coursesApi.AdminCourseRow[]>([]);
 const pay = ref<{ partnerId: string; partnerName: string; currency: string; amount: number; reference: string; note: string } | null>(null);
+const slip = ref<File | null>(null);
+const attaching = ref<string | null>(null);
+const slipTooBig = (f: File) => f.size > api.SLIP_MAX_MB * 1024 * 1024;
 const busy = ref(false);
 const err = ref('');
+// Wire transfer details of the partner being paid (2026-12-01): undefined = loading, null = not added yet.
+const payTo = ref<PayoutAccount | null | undefined>(undefined);
+const payToErr = ref('');
+watch(
+  () => pay.value?.partnerId,
+  async (id) => {
+    payTo.value = undefined;
+    payToErr.value = '';
+    err.value = '';
+    if (!id) return;
+    try {
+      const { account } = await partnersApi.payoutAccount(id);
+      if (pay.value?.partnerId === id) payTo.value = account;
+    } catch (e) {
+      if (pay.value?.partnerId === id) payToErr.value = errorMessage(e);
+    }
+  },
+);
 
 async function loadReport() {
   loadingReport.value = true;
@@ -55,16 +77,38 @@ onMounted(async () => {
 watch(q, loadReport);
 async function markPaid() {
   const p = pay.value!;
-  busy.value = true;
   err.value = '';
+  if (slip.value && slipTooBig(slip.value)) return void (err.value = `The slip is larger than ${api.SLIP_MAX_MB} MB.`);
+  busy.value = true;
   try {
-    await api.markPaid({ partnerId: p.partnerId, currency: p.currency, reference: p.reference || undefined, note: p.note || undefined });
+    const payout = await api.markPaid({ partnerId: p.partnerId, currency: p.currency, reference: p.reference || undefined, note: p.note || undefined });
     pay.value = null;
+    if (slip.value) {
+      try {
+        await api.attachSlip(payout.id, { name: slip.value.name, dataBase64: await fileToBase64(slip.value) });
+      } catch (e) {
+        err.value = `Payout recorded, but the slip did not upload (${errorMessage(e)}). Attach it from the Payouts tab.`;
+      }
+    }
+    slip.value = null;
     await loadAll();
   } catch (e) {
     err.value = errorMessage(e);
   } finally {
     busy.value = false;
+  }
+}
+async function attach(p: Payout, f: File) {
+  err.value = '';
+  if (slipTooBig(f)) return void (err.value = `The slip is larger than ${api.SLIP_MAX_MB} MB.`);
+  attaching.value = p.id;
+  try {
+    await api.attachSlip(p.id, { name: f.name, dataBase64: await fileToBase64(f) });
+    payouts.value = await api.payouts();
+  } catch (e) {
+    err.value = errorMessage(e);
+  } finally {
+    attaching.value = null;
   }
 }
 </script>
@@ -119,17 +163,35 @@ async function markPaid() {
         </tbody>
       </table>
     </template>
-    <PayoutsTable v-else :payouts="payouts" show-partner />
+    <PayoutsTable v-else :payouts="payouts" show-partner can-attach :attaching="attaching" @attach="attach" />
 
-    <v-dialog :model-value="!!pay" max-width="480" @update:model-value="pay = null">
+    <v-dialog :model-value="!!pay" max-width="600" scrollable @update:model-value="(pay = null), (slip = null)">
       <v-card v-if="pay" color="surface" class="pa-2">
         <v-card-title>Mark as paid</v-card-title>
         <v-card-text>
+          <div v-if="err" class="callout danger mb-3" role="alert">{{ err }}</div>
           <p class="text-body-2 mb-4">Record that you transferred <b>{{ money(pay.amount, pay.currency) }}</b> to {{ pay.partnerName }}. All unpaid {{ pay.currency.toUpperCase() }} entries are linked to this payout. This does not move money; make the transfer in your bank first.</p>
+          <section class="mb-4 d-flex flex-column ga-2" aria-labelledby="wire-h">
+            <h3 id="wire-h" class="text-subtitle-2 ma-0">Wire transfer details</h3>
+            <v-skeleton-loader v-if="payTo === undefined && !payToErr" type="list-item-two-line" color="surface" />
+            <div v-else-if="payToErr" class="callout danger" role="alert">{{ payToErr }}</div>
+            <PayoutAccountDetails v-else-if="payTo" :account="payTo" copyable />
+            <div v-else class="callout warning">{{ pay.partnerName }} has not added payout details yet. Ask them to add them under Earnings (instructors) or Payouts (partners).</div>
+          </section>
           <v-text-field v-model="pay.reference" label="Bank reference (optional)" class="mb-2" />
           <v-text-field v-model="pay.note" label="Note (optional)" />
+          <v-file-input
+            v-model="slip"
+            label="Transfer slip (optional)"
+            :accept="api.SLIP_ACCEPT"
+            prepend-icon=""
+            prepend-inner-icon="mdi-paperclip"
+            :hint="`PDF, JPG, PNG or WebP, up to ${api.SLIP_MAX_MB} MB. ${pay.partnerName} can open it from their payouts.`"
+            persistent-hint
+            clearable
+          />
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn variant="text" @click="pay = null">Cancel</v-btn><v-btn color="primary" variant="flat" :loading="busy" @click="markPaid">Record payout</v-btn></v-card-actions>
+        <v-card-actions><v-spacer /><v-btn variant="text" @click="(pay = null), (slip = null)">Cancel</v-btn><v-btn color="primary" variant="flat" :loading="busy" @click="markPaid">Record payout</v-btn></v-card-actions>
       </v-card>
     </v-dialog>
   </div>

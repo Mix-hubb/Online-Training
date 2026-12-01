@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (grading, support, bank slips).
+// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (support, bank slips).
+// Grading is done by instructors only (admin grading page removed 2026-12-01).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import StaffSidebar from '@/components/common/StaffSidebar.vue';
@@ -7,12 +8,11 @@ import * as dashApi from '@/api/admin/dashboard';
 
 const open = defineModel<boolean | null>({ default: null });
 const route = useRoute();
-const counts = ref({ grading: 0, support: 0, slips: 0 });
+const counts = ref({ support: 0, slips: 0 });
 
 const items = computed(() => [
   { to: '/admin', title: 'Dashboard', exact: true },
   { to: '/admin/courses', title: 'Courses' },
-  { to: '/admin/grading', title: 'Grading', count: counts.value.grading },
   { to: '/admin/support', title: 'Support inbox', count: counts.value.support },
   { to: '/admin/payments/review', title: 'Bank slips', count: counts.value.slips },
   { to: '/admin/instructors', title: 'Instructors' },
@@ -30,17 +30,17 @@ const items = computed(() => [
 async function loadCounts() {
   try {
     const d = await dashApi.dashboard();
-    counts.value = { grading: d.gradingWaiting, support: d.openSupport, slips: d.slipsWaiting };
+    counts.value = { support: d.openSupport, slips: d.slipsWaiting };
   } catch {
     /* badges are optional */
   }
 }
 onMounted(loadCounts);
-// Grading, slips and support change the counts: refresh after leaving those pages.
+// Slips and support change the counts: refresh after leaving those pages.
 watch(
   () => route.path,
   (_to, from) => {
-    if (from && /\/admin\/(grading|payments|support)/.test(from)) void loadCounts();
+    if (from && /\/admin\/(payments|support)/.test(from)) void loadCounts();
   },
 );
 </script>
