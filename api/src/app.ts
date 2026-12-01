@@ -28,6 +28,7 @@ import { chatRouter } from './modules/chat/chat.routes.js';
 import { instructorRouter } from './modules/instructor/index.js';
 import { publicInstructorsRouter } from './modules/instructor/public.routes.js';
 import { partnerRouter } from './modules/partner/partner.routes.js';
+import { payoutAccountRouter } from './modules/revenue/payout-account.routes.js';
 import { filesRouter } from './modules/files/files.routes.js';
 import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { bunnyWebhookRouter } from './modules/video/bunny-webhook.routes.js';
@@ -85,6 +86,7 @@ export function createApp() {
   app.use(reviewsRouter);        // /courses/:slug/reviews, /me/courses/:courseId/review
   app.use('/instructor', instructorRouter);
   app.use(partnerRouter);          // /partner/* (requireAuth + requirePartner)
+  app.use(payoutAccountRouter);    // /me/payout-account (instructor or partner wire transfer details)
   app.use('/admin', adminRouter);
 
   app.use(notFound);

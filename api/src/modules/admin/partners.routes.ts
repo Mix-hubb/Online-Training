@@ -13,12 +13,15 @@
 //   POST   /admin/partners/:id/account     { email }  -> PARTNER login; temporary password returned ONCE
 //   POST   /admin/partners/:id/account/reset-password  -> FALLBACK only (partner should use "Forgot password?" first)
 //   DELETE /admin/partners/:id             (blocked while a share or ledger entries exist)
+//   GET    /admin/partners/:id/payout-account  -> { account | null }  wire transfer details the partner or
+//          instructor entered (2026-12-01); shown when the admin pays them
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db.js';
 import { MAX_TOTAL_SHARE_BP } from '../revenue/ledger.service.js';
+import { payoutAccountOf } from '../revenue/payout-account.routes.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { body, email } from '../../lib/validate.js';
@@ -133,6 +136,15 @@ partnersAdminRouter.patch(
       return updated;
     });
     res.json(p);
+  }),
+);
+
+partnersAdminRouter.get(
+  '/partners/:id/payout-account',
+  h(async (req, res) => {
+    const exists = await prisma.partner.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exists) throw new AppError('NOT_FOUND', 404);
+    res.json({ account: await payoutAccountOf(req.params.id) });
   }),
 );
 
