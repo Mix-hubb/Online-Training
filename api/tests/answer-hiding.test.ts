@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { as, completeAllLessons, enroll, makeCourse, makeUser, optionIds, resetDb } from './helpers.js';
+import { anon, as, completeAllLessons, enroll, makeCourse, makeUser, optionIds, resetDb } from './helpers.js';
 
 describe('answer review rule', () => {
   beforeEach(resetDb);
@@ -50,5 +50,16 @@ describe('answer review rule', () => {
     expect(verify.body.valid).toBe(true);
     const pdf = await as(u.id).get(`/me/certificates/${certs.body[0].id}/pdf`);
     expect(pdf.headers['content-type']).toContain('application/pdf');
+  });
+
+  it('anyone with the number can view the certificate PDF (verify page / QR code)', async () => {
+    const { u } = await attempt('right');
+    const certs = await as(u.id).get('/me/certificates');
+    const pdf = await anon().get(`/certificates/${certs.body[0].number}/pdf`).responseType('blob');
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(pdf.headers['content-disposition']).toMatch(/^inline;/);
+    expect(Buffer.from(pdf.body).subarray(0, 5).toString()).toBe('%PDF-');
+    expect((await anon().get('/certificates/OT-1999-000001/pdf')).status).toBe(404);
   });
 });

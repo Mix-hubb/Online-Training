@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import vue from '@vitejs/plugin-vue';
@@ -23,8 +25,34 @@ function preconnectApi(mode: string): Plugin {
   };
 }
 
+/**
+ * pdf.js font data at /pdfjs/standard_fonts/ (2026-12-01). The certificate PDF uses the standard PDF fonts
+ * (Helvetica, Times) without embedding them; pdf.js needs these files to draw them exactly as in the PDF.
+ * Served from node_modules in dev and copied into the build; fetched only when a certificate is shown.
+ */
+function pdfjsStandardFonts(): Plugin {
+  const dir = fileURLToPath(new URL('./node_modules/pdfjs-dist/standard_fonts/', import.meta.url));
+  return {
+    name: 'pdfjs-standard-fonts',
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/standard_fonts', (req, res, next) => {
+        const name = path.basename(decodeURIComponent((req.url ?? '').split('?')[0]));
+        const file = path.join(dir, name);
+        if (!name || !fs.existsSync(file)) return next();
+        res.setHeader('Content-Type', 'application/octet-stream');
+        fs.createReadStream(file).pipe(res);
+      });
+    },
+    generateBundle() {
+      for (const name of fs.readdirSync(dir)) {
+        this.emitFile({ type: 'asset', fileName: `pdfjs/standard_fonts/${name}`, source: fs.readFileSync(path.join(dir, name)) });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => ({
-  plugins: [vue(), vuetify({ autoImport: true }), preconnectApi(mode)],
+  plugins: [vue(), vuetify({ autoImport: true }), preconnectApi(mode), pdfjsStandardFonts()],
   // Scan every page at startup so Vuetify components are pre-bundled once
   // (otherwise dev reloads the page the first time each component is used).
   optimizeDeps: { entries: ['index.html', 'src/**/*.vue'] },
