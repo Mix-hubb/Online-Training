@@ -10,7 +10,6 @@ export type StaffNavItem = { to: string; title: string; exact?: boolean; count?:
 const ICONS: Record<string, string> = {
   '/admin': 'mdi-view-dashboard-outline',
   '/admin/courses': 'mdi-book-open-page-variant-outline',
-  '/admin/grading': 'mdi-clipboard-check-outline',
   '/admin/support': 'mdi-inbox-outline',
   '/admin/payments/review': 'mdi-receipt-text-outline',
   '/admin/instructors': 'mdi-account-tie-outline',
