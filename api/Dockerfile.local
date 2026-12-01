@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Online Training API: Express + Prisma on Node 22.
+# Named Dockerfile.local on purpose: Railway builds a service with any file called "Dockerfile" it finds,
+# and production must keep using Railpack + api/railway.json.
 #   build  -> all deps + compiled dist/ (also used by the `migrate` service: prisma CLI + tsx for the seed)
 #   runner -> production deps + dist/ only
 ARG NODE_IMAGE=node:22-bookworm-slim
