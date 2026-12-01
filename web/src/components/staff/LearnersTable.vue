@@ -6,7 +6,8 @@ import type { LearnerRow } from '@/api/admin/grading';
 import { date, learningStatusLabel } from '@/utils/format';
 import type { LearningStatus } from '@/types';
 
-const props = defineProps<{ rows: LearnerRow[]; gradingBase: string }>();
+/** gradingBase: where the Grade button opens a waiting attempt. Leave it out (admin) to hide the button. */
+const props = defineProps<{ rows: LearnerRow[]; gradingBase?: string }>();
 const q = ref('');
 const shown = computed(() => props.rows.filter((r) => !q.value || `${r.learner.name} ${r.learner.email}`.toLowerCase().includes(q.value.toLowerCase())));
 const tone = (s: string) => (s === 'COMPLETED' ? 'success' : s === 'WAITING_FOR_INSTRUCTOR' ? 'warning' : 'neutral');
@@ -53,7 +54,7 @@ const tone = (s: string) => (s === 'COMPLETED' ? 'success' : s === 'WAITING_FOR_
             <td>{{ r.cycle }}</td>
             <td class="text-no-wrap text-muted">{{ date(r.lastActivity) }}</td>
             <td class="text-right text-no-wrap">
-              <router-link v-if="r.lastAttempt?.status === 'PENDING_REVIEW'" :to="`${gradingBase}/${r.lastAttempt.id}`" class="row-btn">Grade</router-link>
+              <router-link v-if="gradingBase && r.lastAttempt?.status === 'PENDING_REVIEW'" :to="`${gradingBase}/${r.lastAttempt.id}`" class="row-btn">Grade</router-link>
               <router-link v-else-if="r.certificate" :to="`/certificates/${r.certificate}`" class="row-link">Certificate</router-link>
             </td>
           </tr>
