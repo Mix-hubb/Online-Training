@@ -25,6 +25,7 @@ const items = computed(() => [
   { to: '/admin/certificate', title: 'Certificate template' },
   { to: '/admin/settings', title: 'Settings' },
   { to: '/admin/audit', title: 'Audit log' },
+  { to: '/admin/system', title: 'System status' },
 ]);
 
 async function loadCounts() {

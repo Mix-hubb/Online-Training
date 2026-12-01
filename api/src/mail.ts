@@ -21,8 +21,22 @@ export const mailTest = { failNext: 0 };
 
 export class MailError extends Error {}
 
+/** Counts since the process started, for the admin System status page (2026-12-01). */
+export const mailStats = { sent: 0, failed: 0, lastFailedAt: null as string | null };
+
 /** Sends one mail. Throws MailError when the provider refuses it (Resend returns errors, it does not throw). */
 export async function sendMail(input: MailInput): Promise<void> {
+  try {
+    await deliver(input);
+    mailStats.sent++;
+  } catch (e) {
+    mailStats.failed++;
+    mailStats.lastFailedAt = new Date().toISOString();
+    throw e;
+  }
+}
+
+async function deliver(input: MailInput): Promise<void> {
   if (mailTest.failNext > 0) {
     mailTest.failNext--;
     throw new MailError('Simulated mail failure');

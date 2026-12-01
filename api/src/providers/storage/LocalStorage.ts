@@ -59,4 +59,16 @@ export class LocalStorage implements FileStorage {
     const base = visibility === 'public' ? localPaths.public : localPaths.private;
     await fs.rm(safeJoin(base, key), { force: true });
   }
+
+  async check(): Promise<{ ok: boolean; error?: string }> {
+    try {
+      for (const dir of [localPaths.public, localPaths.private]) {
+        await fs.mkdir(dir, { recursive: true });
+        await fs.access(dir, fs.constants.W_OK);
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e as NodeJS.ErrnoException).code ?? 'NOT_WRITABLE' };
+    }
+  }
 }

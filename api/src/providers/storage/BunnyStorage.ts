@@ -48,6 +48,19 @@ export class BunnyStorage implements FileStorage {
   async delete(key: string, visibility: Zone): Promise<void> {
     await fetch(endpoint(visibility, key), { method: 'DELETE', headers: { AccessKey: zone(visibility).key } });
   }
+
+  /** Lists the root folder of both zones (read only, nothing is written). A wrong key answers 401. */
+  async check(): Promise<{ ok: boolean; error?: string }> {
+    for (const z of ['public', 'private'] as const) {
+      try {
+        const res = await fetch(endpoint(z, ''), { headers: { AccessKey: zone(z).key, Accept: 'application/json' }, signal: AbortSignal.timeout(5000) });
+        if (!res.ok) return { ok: false, error: `${z} zone answered ${res.status}` };
+      } catch (e) {
+        return { ok: false, error: `${z} zone unreachable (${(e as Error).name})` };
+      }
+    }
+    return { ok: true };
+  }
 }
 
 /** Reads a private file for /files/private. null when it is not there. */

@@ -4,6 +4,7 @@
 //  3. express.json(): 25 MB only on the routes that take images as base64, 1 MB everywhere else
 //  4. public + user routes, /instructor (requireInstructor + assignment), /admin (requireAuth + requireAdmin)
 //  5. 404 + error handler (stable error codes)
+// requestMetrics (first) times every request for the admin System status page; /health also checks the database.
 import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
@@ -34,6 +35,9 @@ import { reviewsRouter } from './modules/reviews/reviews.routes.js';
 import { bunnyWebhookRouter } from './modules/video/bunny-webhook.routes.js';
 import { config } from './config.js';
 import { instructorSignupRouter } from './modules/instructor/profile.routes.js';
+import { requestMetrics } from './lib/metrics.js';
+import { pingDb } from './lib/health.js';
+import { h } from './lib/async.js';
 
 /** Routes whose JSON body carries base64 images (see lib/attachments.ts). */
 export const UPLOAD_ROUTES = /^\/(auth\/register-instructor|instructor\/profile\/documents|instructor\/uploads|admin\/uploads|admin\/partners\/[^/]+\/logo|orders\/[^/]+\/slip|admin\/revenue\/payouts\/[^/]+\/slip|me\/threads\/support|courses\/[^/]+\/threads|threads\/[^/]+\/messages)$/;
@@ -42,6 +46,7 @@ export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1);
+  app.use(requestMetrics);
   // JSON API: no CSP needed; public images under /files are shown on the web origin, so allow cross-origin reads.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(compression());
@@ -67,7 +72,15 @@ export function createApp() {
   const smallJson = express.json({ limit: '1mb' });
   app.use((req, res, next) => (UPLOAD_ROUTES.test(req.path) ? bigJson : smallJson)(req, res, next));
 
-  app.get('/health', (_req, res) => res.json({ ok: true }));
+  // Railway healthcheck (api/railway.json): 503 when the database cannot be reached, so a broken deploy never
+  // replaces a working one. Reveals nothing beyond up / down.
+  app.get(
+    '/health',
+    h(async (_req, res) => {
+      const db = await pingDb();
+      res.status(db.ok ? 200 : 503).json({ ok: db.ok, db: db.ok ? 'up' : 'down' });
+    }),
+  );
 
   app.use(filesRouter);          // /files/public/* (local disk), /files/private/* (signed; local disk or Bunny private zone)
   app.use(bunnyWebhookRouter);   // /bunny/webhook (Bunny Stream: video encoded / failed)

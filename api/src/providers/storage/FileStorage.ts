@@ -9,4 +9,6 @@ export interface FileStorage {
   /** Short-lived URL for a private file. Call only after the access check passed. */
   signedUrl(key: string, ttlSec: number): Promise<string>;
   delete(key: string, visibility: 'public' | 'private'): Promise<void>;
+  /** Reachability for the admin System status page: can the api reach both the public and the private store? */
+  check(): Promise<{ ok: boolean; error?: string }>;
 }

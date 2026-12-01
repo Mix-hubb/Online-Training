@@ -22,4 +22,5 @@ export const adminRoutes: RouteRecordRaw[] = [
   { path: '/admin/settings', name: 'admin-settings', component: () => import('@/pages/admin/SettingsPage.vue'), meta },
   { path: '/admin/reviews', name: 'admin-reviews', component: () => import('@/pages/admin/ReviewsPage.vue'), meta },
   { path: '/admin/audit', name: 'admin-audit', component: () => import('@/pages/admin/AuditLogPage.vue'), meta },
+  { path: '/admin/system', name: 'admin-system', component: () => import('@/pages/admin/SystemStatusPage.vue'), meta },
 ];
