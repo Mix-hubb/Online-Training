@@ -194,7 +194,7 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
       <InstructorsTab v-else-if="tab === 'instructors'" :course="course" />
       <template v-else-if="tab === 'learners'">
         <v-skeleton-loader v-if="!learners" type="table" color="surface" />
-        <LearnersTable v-else :rows="learners" :grading-base="asInstructor ? '/instructor/grading' : undefined" />
+        <LearnersTable v-else :rows="learners" :grading-base="asInstructor ? '/instructor/grading' : '/admin/grading'" />
       </template>
     </template>
     <ConfirmDialog v-model="confirmDelete" title="Delete this course?" danger confirm-label="Delete" @confirm="remove">

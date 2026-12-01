@@ -42,33 +42,16 @@ export async function verifyCertificate(number: string) {
   };
 }
 
-async function certificateTemplate() {
-  return (
-    (await prisma.certificateTemplate.findUnique({ where: { id: 1 } })) ??
-    (await prisma.certificateTemplate.create({ data: { id: 1 } }))
-  );
-}
-
 export async function loadForPdf(id: string, userId: string, isAdmin: boolean) {
   const c = await prisma.certificate.findUnique({
     where: { id },
     include: { enrollment: { include: { user: true, course: true } } },
   });
   if (!c || (!isAdmin && c.enrollment.userId !== userId)) throw new AppError('NOT_FOUND', 404);
-  return { cert: c, template: await certificateTemplate() };
-}
-
-/**
- * Public: the certificate PDF by its number, for the verify page (QR code target, 2026-12-01).
- * It shows only what GET /certificates/:number already shows (name, course, date, number).
- */
-export async function loadForPublicPdf(number: string) {
-  const c = await prisma.certificate.findUnique({
-    where: { number },
-    include: { enrollment: { include: { user: true, course: true } } },
-  });
-  if (!c) throw new AppError('NOT_FOUND', 404);
-  return { cert: c, template: await certificateTemplate() };
+  const template =
+    (await prisma.certificateTemplate.findUnique({ where: { id: 1 } })) ??
+    (await prisma.certificateTemplate.create({ data: { id: 1 } }));
+  return { cert: c, template };
 }
 
 export type { Prisma };

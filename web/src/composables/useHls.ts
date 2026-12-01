@@ -62,20 +62,6 @@ export function useHls(video: Ref<HTMLVideoElement | null>) {
     }
   }
 
-  /** Stop and unload the current video (the next lesson has nothing to play). */
-  function stop() {
-    destroy();
-    error.value = null;
-    levels.value = [];
-    const el = video.value;
-    if (!el) return;
-    el.pause();
-    if (el.getAttribute('src') !== null) {
-      el.removeAttribute('src');
-      el.load();
-    }
-  }
-
   function setQuality(q: number | 'auto') {
     current.value = q;
     if (!hls) return;
@@ -88,5 +74,5 @@ export function useHls(video: Ref<HTMLVideoElement | null>) {
   }
 
   onBeforeUnmount(destroy);
-  return { load, levels, current, setQuality, error, destroy, stop };
+  return { load, levels, current, setQuality, error, destroy };
 }

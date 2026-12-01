@@ -107,8 +107,7 @@ learningRouter.get(
           title: l.title,
           description: l.description,
           durationSec: l.durationSec,
-          // NONE: no video uploaded yet (a new lesson starts as PROCESSING with no video id).
-          videoStatus: l.bunnyVideoId ? l.videoStatus : 'NONE',
+          videoStatus: l.videoStatus,
           isFreePreview: l.isFreePreview,
           attachmentUrls: states[i].unlocked ? l.attachmentUrls : [],
           unlocked: states[i].unlocked,

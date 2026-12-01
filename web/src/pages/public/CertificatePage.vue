@@ -1,14 +1,11 @@
 <script setup lang="ts">
 // Public certificate verification: /certificates/:number (spec 6.7). The owner also gets a PDF download.
-// The certificate itself is shown as it is printed (page 1 of the PDF drawn with pdf.js, 2026-12-01), so people
-// who scan the QR code see the real certificate. If drawing fails, the simple card below is shown instead.
-import { nextTick, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import * as certApi from '@/api/certificates';
 import { useAuthStore } from '@/stores/auth';
 import type { CertificateVerify } from '@/types';
 import { date } from '@/utils/format';
-import { renderPdfFirstPage } from '@/utils/pdfPreview';
 
 const route = useRoute();
 const router = useRouter();
@@ -20,24 +17,6 @@ const cert = ref<CertificateVerify | null>(null);
 const missing = ref(false);
 const ownId = ref<string | null>(null);
 const query = ref('');
-const canvas = ref<HTMLCanvasElement | null>(null);
-const drawn = ref<'loading' | 'done' | 'failed'>('loading');
-const pdfUrl = certApi.publicPdfUrl(number);
-
-async function drawCertificate() {
-  await nextTick();
-  const el = canvas.value;
-  if (!el) return;
-  // At least 1600 px wide so a phone can pinch-zoom into the small print; at most 2800 px.
-  const cssWidth = el.parentElement?.clientWidth ?? 900;
-  const px = Math.min(2800, Math.max(1600, Math.round(cssWidth * (window.devicePixelRatio || 1))));
-  try {
-    await renderPdfFirstPage(pdfUrl, el, px);
-    drawn.value = 'done';
-  } catch {
-    drawn.value = 'failed';
-  }
-}
 
 onMounted(async () => {
   if (blank) return void (missing.value = true);
@@ -47,7 +26,6 @@ onMounted(async () => {
     missing.value = true;
     return;
   }
-  void drawCertificate();
   if (auth.user) {
     const mine = await certApi.mine().catch(() => []);
     ownId.value = mine.find((c) => c.number === number)?.id ?? null;
@@ -83,16 +61,6 @@ function check() {
         <v-btn v-if="ownId" color="primary" min-height="46" prepend-icon="mdi-download" @click="certApi.downloadPdf(ownId, cert.number)">Download PDF</v-btn>
       </section>
 
-      <figure v-if="drawn !== 'failed'" class="cert" :aria-busy="drawn === 'loading'">
-        <div class="sheet" :class="{ loading: drawn === 'loading' }">
-          <canvas ref="canvas" class="cert-canvas" role="img" :aria-label="`Certificate ${cert.number}: ${cert.name} completed ${cert.course}`" />
-          <v-progress-circular v-if="drawn === 'loading'" indeterminate color="primary" class="spin" aria-label="Loading the certificate" />
-        </div>
-        <figcaption class="cap">
-          <a :href="pdfUrl" target="_blank" rel="noopener" class="clink-accent"><v-icon icon="mdi-open-in-new" size="16" class="mr-1" />Open as PDF</a>
-        </figcaption>
-      </figure>
-
       <dl class="facts panel">
         <div><dt>Learner</dt><dd>{{ cert.name }}</dd></div>
         <div>
@@ -103,7 +71,7 @@ function check() {
         <div><dt>Certificate number</dt><dd class="mono">{{ cert.number }}</dd></div>
       </dl>
 
-      <div v-if="drawn === 'failed'" class="paper" aria-hidden="true">
+      <div class="paper" aria-hidden="true">
         <span class="p-brand">Online Training</span>
         <span class="p-head">Certificate of Completion</span>
         <span class="p-small">This certifies that</span>
@@ -181,54 +149,6 @@ function check() {
 }
 .clink:hover {
   color: var(--ot-accent-strong);
-}
-.cert {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-/* A4 landscape sheet; the canvas fills it once drawn. */
-.sheet {
-  position: relative;
-  aspect-ratio: 297 / 210;
-  border-radius: var(--ot-radius-card);
-  border: 1px solid var(--ot-border);
-  overflow: hidden;
-  background: #fcfcfb;
-  box-shadow: var(--ot-shadow-card);
-}
-.sheet.loading .cert-canvas {
-  visibility: hidden;
-}
-.cert-canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.spin {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-}
-.cap {
-  display: flex;
-  justify-content: flex-end;
-}
-.clink-accent {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--ot-control-h);
-  padding: 0 var(--ot-space-1);
-  border-radius: var(--ot-radius-control);
-  color: var(--ot-accent-strong);
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-}
-.clink-accent:hover {
-  background: var(--ot-accent-hover);
-  text-decoration: underline;
 }
 .paper {
   border-radius: var(--ot-radius-card);
