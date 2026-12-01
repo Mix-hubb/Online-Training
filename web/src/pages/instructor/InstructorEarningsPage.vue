@@ -3,7 +3,6 @@
 import { onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
-import PayoutAccountSection from '@/components/revenue/PayoutAccountSection.vue';
 import PayoutsTable from '@/components/revenue/PayoutsTable.vue';
 import RevenueTable from '@/components/revenue/RevenueTable.vue';
 import RevenueTotalsCards from '@/components/revenue/RevenueTotalsCards.vue';
@@ -19,8 +18,6 @@ onMounted(async () => (d.value = await insApi.earnings()));
     <AdminPageHeader title="Earnings" subtitle="Your share of paid orders on the courses you teach. USD and THB are kept separate.">
       <v-btn v-if="d?.linked" variant="outlined" prepend-icon="mdi-download" @click="insApi.earningsCsv()">Export CSV</v-btn>
     </AdminPageHeader>
-    <!-- Before the first sale too: the instructor can add where to be paid at any time. -->
-    <PayoutAccountSection />
     <v-skeleton-loader v-if="!d" type="card" color="surface" />
     <EmptyState v-else-if="!d.linked" class="panel" icon="mdi-cash-off" title="No revenue share" text="You do not have a revenue share on any course. Contact the admin if you think this is wrong." />
     <template v-else>

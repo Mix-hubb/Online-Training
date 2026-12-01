@@ -39,7 +39,6 @@ services:
   migrate:
     build:
       context: ./api
-      dockerfile: Dockerfile.local # not "Dockerfile": Railway would build the api with it
       target: build
     image: online-training-api-tools:latest
     env_file: ./api/.env
@@ -54,7 +53,6 @@ services:
   api:
     build:
       context: ./api
-      dockerfile: Dockerfile.local # not "Dockerfile": Railway would build the api with it
       target: runner
     image: online-training-api:latest
     restart: unless-stopped

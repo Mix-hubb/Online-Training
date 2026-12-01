@@ -1,6 +1,6 @@
 // API: partners (co-investors + instructors with a share), partner logins.
 import { del, get, patch, post, put } from '../client';
-import type { FileUpload, PayoutAccount } from '@/types';
+import type { FileUpload } from '@/types';
 
 export interface PartnerRow {
   id: string;
@@ -34,6 +34,4 @@ export const remove = (id: string) => del(`/admin/partners/${id}`);
 export const uploadLogo = (id: string, file: FileUpload) => post<PartnerRow>(`/admin/partners/${id}/logo`, { file });
 export const logoOrder = (ids: string[]) => put<PartnerRow[]>('/admin/partners/logo-order', { ids });
 export const createAccount = (id: string, email: string) => post<{ email: string; temporaryPassword: string }>(`/admin/partners/${id}/account`, { email });
-/** Wire transfer details the partner or instructor entered (null = not added yet). */
-export const payoutAccount = (id: string) => get<{ account: PayoutAccount | null }>(`/admin/partners/${id}/payout-account`);
-export const resetPassword =(id: string) => post<{ email: string; temporaryPassword: string }>(`/admin/partners/${id}/account/reset-password`);
+export const resetPassword = (id: string) => post<{ email: string; temporaryPassword: string }>(`/admin/partners/${id}/account/reset-password`);

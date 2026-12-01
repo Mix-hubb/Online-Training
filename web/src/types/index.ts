@@ -389,21 +389,3 @@ export interface PublicInstructor {
   documents: InstructorDoc[];
   courses: CourseCard[];
 }
-
-/** Wire transfer (SWIFT) details where the company sends an instructor's or partner's payouts (2026-12-01). */
-export interface PayoutAccountInput {
-  accountHolderName: string;
-  beneficiaryAddress: string;
-  bankName: string;
-  bankAddress: string | null;
-  bankCountry: string;
-  swiftBic: string;
-  accountNumber: string;
-  routingCode: string | null;
-  currency: string | null;
-  intermediaryBank: string | null;
-  note: string | null;
-}
-export interface PayoutAccount extends PayoutAccountInput {
-  updatedAt: string;
-}

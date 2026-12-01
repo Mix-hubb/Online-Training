@@ -37,8 +37,7 @@ async function logout() {
 </script>
 
 <template>
-  <!-- v-if: after logout the staff layout stays on screen until the router moves on; auth.user is null by then. -->
-  <v-menu v-if="auth.user" location="bottom end" offset="6">
+  <v-menu location="bottom end" offset="6">
     <template #activator="{ props: act }">
       <button v-bind="act" type="button" class="account-chip" :aria-label="`Account menu for ${shown}`">
         <v-avatar size="30" color="primary-tint">

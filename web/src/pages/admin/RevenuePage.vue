@@ -4,7 +4,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import RevenueTotalsCards from '@/components/revenue/RevenueTotalsCards.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import PayoutsTable from '@/components/revenue/PayoutsTable.vue';
-import PayoutAccountDetails from '@/components/revenue/PayoutAccountDetails.vue';
 import RevenueTable from '@/components/revenue/RevenueTable.vue';
 import RevenueChart from '@/components/revenue/RevenueChart.vue';
 import RevenuePeriod from '@/components/revenue/RevenuePeriod.vue';
@@ -13,7 +12,7 @@ import * as api from '@/api/admin/revenue';
 import * as partnersApi from '@/api/admin/partners';
 import * as coursesApi from '@/api/admin/courses';
 import { errorMessage } from '@/api/client';
-import type { Payout, PayoutAccount, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
+import type { Payout, RevenuePoint, RevenueRow, RevenueTotals } from '@/types';
 import { money } from '@/utils/format';
 
 const tab = ref('ledger');
@@ -32,24 +31,6 @@ const courses = ref<coursesApi.AdminCourseRow[]>([]);
 const pay = ref<{ partnerId: string; partnerName: string; currency: string; amount: number; reference: string; note: string } | null>(null);
 const busy = ref(false);
 const err = ref('');
-// Wire transfer details of the partner being paid (2026-12-01): undefined = loading, null = not added yet.
-const payTo = ref<PayoutAccount | null | undefined>(undefined);
-const payToErr = ref('');
-watch(
-  () => pay.value?.partnerId,
-  async (id) => {
-    payTo.value = undefined;
-    payToErr.value = '';
-    err.value = '';
-    if (!id) return;
-    try {
-      const { account } = await partnersApi.payoutAccount(id);
-      if (pay.value?.partnerId === id) payTo.value = account;
-    } catch (e) {
-      if (pay.value?.partnerId === id) payToErr.value = errorMessage(e);
-    }
-  },
-);
 
 async function loadReport() {
   loadingReport.value = true;
@@ -140,18 +121,11 @@ async function markPaid() {
     </template>
     <PayoutsTable v-else :payouts="payouts" show-partner />
 
-    <v-dialog :model-value="!!pay" max-width="600" scrollable @update:model-value="pay = null">
+    <v-dialog :model-value="!!pay" max-width="480" @update:model-value="pay = null">
       <v-card v-if="pay" color="surface" class="pa-2">
         <v-card-title>Mark as paid</v-card-title>
         <v-card-text>
           <p class="text-body-2 mb-4">Record that you transferred <b>{{ money(pay.amount, pay.currency) }}</b> to {{ pay.partnerName }}. All unpaid {{ pay.currency.toUpperCase() }} entries are linked to this payout. This does not move money; make the transfer in your bank first.</p>
-          <section class="mb-4 d-flex flex-column ga-2" aria-labelledby="wire-h">
-            <h3 id="wire-h" class="text-subtitle-2 ma-0">Wire transfer details</h3>
-            <v-skeleton-loader v-if="payTo === undefined && !payToErr" type="list-item-two-line" color="surface" />
-            <div v-else-if="payToErr" class="callout danger" role="alert">{{ payToErr }}</div>
-            <PayoutAccountDetails v-else-if="payTo" :account="payTo" copyable />
-            <div v-else class="callout warning">{{ pay.partnerName }} has not added payout details yet. Ask them to add them under Earnings (instructors) or Payouts (partners).</div>
-          </section>
           <v-text-field v-model="pay.reference" label="Bank reference (optional)" class="mb-2" />
           <v-text-field v-model="pay.note" label="Note (optional)" />
         </v-card-text>
