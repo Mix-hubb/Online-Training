@@ -20,7 +20,8 @@ const currentId = ref<string | null>(null);
 const video = ref<HTMLVideoElement | null>(null);
 const videoMsg = ref<string | null>(null);
 const unlockedToast = ref('');
-const { load: loadHls, levels, current, setQuality, error: hlsError } = useHls(video);
+const { load: loadHls, stop: stopHls, levels, current, setQuality, error: hlsError } = useHls(video);
+const noVideo = computed(() => Boolean(videoMsg.value || hlsError.value));
 
 const lesson = computed<LearnLesson | null>(() => data.value?.lessons.find((l) => l.id === currentId.value) ?? null);
 const index = computed(() => (data.value && lesson.value ? data.value.lessons.indexOf(lesson.value) : -1));
@@ -58,7 +59,15 @@ async function open(id: string, autoplay = false) {
   void router.replace({ query: { lesson: id } });
   videoMsg.value = null;
   if (l.videoStatus !== 'READY') {
-    videoMsg.value = l.videoStatus === 'FAILED' ? 'This video could not be processed. Please contact support.' : 'This video is still processing. Please check back soon.';
+    // Nothing to play: stop the previous lesson's video and stop reporting progress for it.
+    reporter.detach();
+    stopHls();
+    videoMsg.value =
+      l.videoStatus === 'NONE'
+        ? 'No video has been added to this lesson yet.'
+        : l.videoStatus === 'FAILED'
+          ? 'This video could not be processed. Please contact support.'
+          : 'This video is still processing. Please check back soon.';
     return;
   }
   try {
@@ -108,13 +117,14 @@ onMounted(async () => {
       <section class="main-col" aria-label="Lesson player">
         <div class="player-box">
           <div class="player">
-            <video v-show="!videoMsg && !hlsError" ref="video" controls playsinline controlslist="nodownload" class="w-100 d-block" @contextmenu.prevent />
-            <div v-if="videoMsg || hlsError" class="msg d-flex flex-column align-center justify-center text-center pa-6">
+            <!-- No d-block here: its display:block !important would beat v-show and keep an empty player next to the message. -->
+            <video v-show="!noVideo" ref="video" controls playsinline controlslist="nodownload" class="w-100" @contextmenu.prevent />
+            <div v-if="noVideo" class="msg d-flex flex-column align-center justify-center text-center pa-6" role="status">
               <v-icon icon="mdi-video-off-outline" size="40" class="mb-3" />
               <div class="text-body-1">{{ videoMsg ?? hlsError }}</div>
             </div>
           </div>
-          <div class="player-bar">
+          <div v-if="!noVideo" class="player-bar">
             <span v-if="lesson">{{ duration(lesson.durationSec) }}</span>
             <span class="ml-auto d-flex align-center ga-2">
               <span class="text-caption text-muted">Quality</span>
@@ -246,6 +256,7 @@ onMounted(async () => {
   justify-content: center;
 }
 .player video {
+  display: block;
   max-height: 100%;
   height: 100%;
 }

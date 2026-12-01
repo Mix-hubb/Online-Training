@@ -51,6 +51,14 @@ export function useProgressReporter(video: Ref<HTMLVideoElement | null>, onUpdat
     timer = setInterval(() => void flush(), 10_000);
   }
 
+  /** Stop reporting (the learner opened a lesson with no playable video). Sends what was watched first. */
+  function detach() {
+    void flush();
+    detachEvents();
+    lessonId = null;
+    watched = 0;
+  }
+
   function onSeek() {
     lastTime = video.value?.currentTime ?? 0;
   }
@@ -72,5 +80,5 @@ export function useProgressReporter(video: Ref<HTMLVideoElement | null>, onUpdat
     detachEvents();
   });
 
-  return { attach, flush };
+  return { attach, detach, flush };
 }

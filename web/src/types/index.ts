@@ -99,7 +99,8 @@ export interface LearnLesson {
   title: string;
   description: string | null;
   durationSec: number;
-  videoStatus: 'PROCESSING' | 'READY' | 'FAILED';
+  /** NONE: no video has been added to the lesson yet. */
+  videoStatus: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED';
   attachmentUrls: string[];
   /** Free preview lesson: open to anyone signed in, in any order. */
   isFreePreview?: boolean;
