@@ -18,6 +18,7 @@ const newAlt = ref('');
 const err = ref('');
 const ok = ref(false);
 const adding = ref(false);
+// Header, footer and home keep the landing data in memory; load it again from the api after every change.
 const { load: reloadLanding } = useLanding();
 const MAX_PINS = 24;
 const instructors = ref<insApi.InstructorOption[]>([]);
@@ -66,6 +67,7 @@ async function addBanner() {
     newLink.value = '';
     newAlt.value = '';
     await load();
+    void reloadLanding(true);
   } catch (e) {
     err.value = errorMessage(e);
   }
@@ -73,10 +75,12 @@ async function addBanner() {
 async function toggle(b: api.Banner) {
   await api.updateBanner(b.id, { isActive: !b.isActive });
   await load();
+  void reloadLanding(true);
 }
 async function removeBanner(b: api.Banner) {
   await api.removeBanner(b.id);
   await load();
+  void reloadLanding(true);
 }
 async function move(i: number, d: -1 | 1) {
   const ids = banners.value.map((b) => b.id);
@@ -84,6 +88,7 @@ async function move(i: number, d: -1 | 1) {
   if (j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j]!, ids[i]!];
   banners.value = await api.reorderBanners(ids);
+  void reloadLanding(true);
 }
 async function saveSections() {
   err.value = '';

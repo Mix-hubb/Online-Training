@@ -7,10 +7,12 @@ import CourseCard from '@/components/course/CourseCard.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import * as api from '@/api/instructors';
 import { ApiError } from '@/api/client';
+import { useAuthStore } from '@/stores/auth';
 import type { PublicInstructor } from '@/types';
 import { date, initials } from '@/utils/format';
 
 const route = useRoute();
+const auth = useAuthStore();
 const p = ref<PublicInstructor | null>(null);
 const missing = ref(false);
 const failed = ref(false);
@@ -18,7 +20,8 @@ async function load() {
   p.value = null;
   missing.value = failed.value = false;
   try {
-    p.value = await api.getOne(String(route.params.id));
+    const id = String(route.params.id);
+    p.value = await api.getOne(id, auth.user?.id === id);
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) missing.value = true;
     else failed.value = true;

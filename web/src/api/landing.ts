@@ -2,4 +2,5 @@
 import { getPublic } from './client';
 import type { Landing } from '@/types';
 
-export const landing = () => getPublic<Landing>('/landing');
+/** fresh: skip the CDN copy (cached a few minutes), right after an admin saved the landing page. */
+export const landing = (fresh = false) => getPublic<Landing>('/landing', undefined, fresh);

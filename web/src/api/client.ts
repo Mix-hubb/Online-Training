@@ -63,9 +63,10 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown;
 }
 
 export const get = <T>(path: string, q?: Query) => api<T>(`${path}${qs(q)}`);
-/** A cacheable public GET through the CDN (no cookies). fresh: go straight to the api instead, e.g. right after an edit. */
+/** A cacheable public GET through the CDN (no cookies). fresh: go straight to the api and skip the browser cache
+ *  too, e.g. right after an edit or when the owner looks at their own public page. */
 export const getPublic = <T>(path: string, q?: Query, fresh = false) =>
-  fresh ? get<T>(path, q) : api<T>(`${path}${qs(q)}`, { base: PUBLIC_API_BASE, credentials: 'omit' });
+  fresh ? api<T>(`${path}${qs(q)}`, { cache: 'no-store' }) : api<T>(`${path}${qs(q)}`, { base: PUBLIC_API_BASE, credentials: 'omit' });
 export const post = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'POST', json });
 export const put = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'PUT', json });
 export const patch = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'PATCH', json });
