@@ -32,9 +32,9 @@ const bars = computed(() => {
   });
 });
 
-async function loadList() {
+async function loadList(fresh = false) {
   try {
-    data.value = await reviewsApi.list(props.slug);
+    data.value = await reviewsApi.list(props.slug, 1, 5, fresh);
   } catch (e) {
     // Preview of a draft or a course waiting for review: it is not public yet, so it has no reviews.
     if (!(props.preview && e instanceof ApiError && e.status === 404)) throw e;
@@ -88,7 +88,7 @@ async function submit() {
     mine.value = { canReview: true, review: r };
     editing.value = false;
     saved.value = 'Thank you. Your review is saved.';
-    await loadList();
+    await loadList(true);
     emit('changed');
   } catch (e) {
     err.value = errorMessage(e);
@@ -104,7 +104,7 @@ async function removeMine() {
     mine.value = { canReview: true, review: null };
     askDelete.value = false;
     saved.value = 'Your review was deleted.';
-    await loadList();
+    await loadList(true);
     emit('changed');
   } catch (e) {
     err.value = errorMessage(e);

@@ -32,7 +32,8 @@ const introOpen = ref(false);
 
 async function load() {
   try {
-    course.value = await catalog.getCourse(props.slug ?? String(route.params.slug));
+    await auth.ensureLoaded();
+    course.value = await catalog.getCourse(props.slug ?? String(route.params.slug), !!auth.user);
     method.value = course.value.paymentMethods[0] ? `${course.value.paymentMethods[0].method}:${course.value.paymentMethods[0].currency}` : null;
   } catch {
     notFound.value = true;
@@ -102,7 +103,7 @@ async function cancelTransfer() {
 }
 
 async function refreshRating() {
-  const c = await catalog.getCourse(course.value!.slug);
+  const c = await catalog.getCourse(course.value!.slug, !!auth.user);
   course.value!.rating = c.rating;
 }
 

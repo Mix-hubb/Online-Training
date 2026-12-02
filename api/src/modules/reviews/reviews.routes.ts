@@ -6,6 +6,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { h } from '../../lib/async.js';
+import { cachePublic } from '../../lib/cache.js';
 import { body } from '../../lib/validate.js';
 import { parsePage } from '../../lib/pagination.js';
 import { me, requireAuth, requireLearner } from '../../middleware/auth.js';
@@ -18,7 +19,7 @@ export const reviewInput = z.object({
 
 export const reviewsRouter = Router();
 
-reviewsRouter.get('/courses/:slug/reviews', h(async (req, res) => res.json(await listPublic(req.params.slug, parsePage(req.query)))));
+reviewsRouter.get('/courses/:slug/reviews', cachePublic, h(async (req, res) => res.json(await listPublic(req.params.slug, parsePage(req.query)))));
 
 reviewsRouter.get('/me/courses/:courseId/review', requireAuth, requireLearner, h(async (req, res) => res.json(await myReview(me(req).id, req.params.courseId))));
 

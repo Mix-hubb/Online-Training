@@ -6,13 +6,14 @@ import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { config } from '../../config.js';
 import { h } from '../../lib/async.js';
+import { cachePublic } from '../../lib/cache.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { loadForPdf, verifyCertificate } from './certificates.service.js';
 import { renderCertificatePdf } from './certificate-pdf.js';
 
 export const certificatesRouter = Router();
 
-certificatesRouter.get('/certificates/:number', h(async (req, res) => res.json(await verifyCertificate(req.params.number))));
+certificatesRouter.get('/certificates/:number', cachePublic, h(async (req, res) => res.json(await verifyCertificate(req.params.number))));
 
 certificatesRouter.get(
   '/me/certificates',

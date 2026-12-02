@@ -1,5 +1,5 @@
 // API: course reviews (spec 17). Public list + the learner's own review.
-import { api, get, put } from './client';
+import { api, get, getPublic, put } from './client';
 
 export interface RatingSummary {
   average: number | null;
@@ -31,7 +31,9 @@ export interface MyReview {
   updatedAt: string;
 }
 
-export const list = (slug: string, page = 1, pageSize = 5) => get<ReviewList>(`/courses/${slug}/reviews`, { page, pageSize });
+/** fresh: skip the CDN copy (cached a few minutes), right after the learner saved or deleted a review. */
+export const list = (slug: string, page = 1, pageSize = 5, fresh = false) =>
+  getPublic<ReviewList>(`/courses/${slug}/reviews`, { page, pageSize }, fresh);
 export const mine = (courseId: string) => get<{ canReview: boolean; review: MyReview | null }>(`/me/courses/${courseId}/review`);
 export const save = (courseId: string, input: { rating: number; body: string }) => put<MyReview>(`/me/courses/${courseId}/review`, input);
 export const remove = (courseId: string) => api<void>(`/me/courses/${courseId}/review`, { method: 'DELETE' });

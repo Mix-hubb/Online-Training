@@ -51,7 +51,8 @@ export async function storeDocuments(userId: string, docs: DocumentInput[]) {
   return rows;
 }
 
-export async function docView(d: InstructorDocument) {
+/** ttlSec: public profiles pass a longer life, because a CDN may keep that page up to 15 min. */
+export async function docView(d: InstructorDocument, ttlSec = DOC_URL_TTL) {
   return {
     id: d.id,
     title: d.title,
@@ -59,7 +60,7 @@ export async function docView(d: InstructorDocument) {
     sizeBytes: d.sizeBytes,
     isPublic: d.isPublic,
     createdAt: d.createdAt,
-    url: await storage.signedUrl(d.storageKey, DOC_URL_TTL),
+    url: await storage.signedUrl(d.storageKey, ttlSec),
   };
 }
 
@@ -74,7 +75,7 @@ export async function profileView(p: InstructorProfile & { documents: Instructor
     rejectReason: p.rejectReason,
     submittedAt: p.submittedAt,
     reviewedAt: p.reviewedAt,
-    documents: await Promise.all([...p.documents].sort((a, b) => +a.createdAt - +b.createdAt).map(docView)),
+    documents: await Promise.all([...p.documents].sort((a, b) => +a.createdAt - +b.createdAt).map((d) => docView(d))),
   };
 }
 

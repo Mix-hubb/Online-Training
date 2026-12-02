@@ -38,6 +38,7 @@ import { instructorSignupRouter } from './modules/instructor/profile.routes.js';
 import { requestMetrics } from './lib/metrics.js';
 import { pingDb } from './lib/health.js';
 import { h } from './lib/async.js';
+import { noStoreByDefault } from './lib/cache.js';
 
 /** Routes whose JSON body carries base64 images (see lib/attachments.ts). */
 export const UPLOAD_ROUTES = /^\/(auth\/register-instructor|instructor\/profile\/documents|instructor\/uploads|admin\/uploads|admin\/partners\/[^/]+\/logo|orders\/[^/]+\/slip|admin\/revenue\/payouts\/[^/]+\/slip|me\/threads\/support|courses\/[^/]+\/threads|threads\/[^/]+\/messages)$/;
@@ -45,8 +46,9 @@ export const UPLOAD_ROUTES = /^\/(auth\/register-instructor|instructor\/profile\
 export function createApp() {
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.TRUST_PROXY_HOPS);
   app.use(requestMetrics);
+  app.use(noStoreByDefault); // a CDN may cache only routes that opt in with cachePublic (lib/cache.ts)
   // JSON API: no CSP needed; public images under /files are shown on the web origin, so allow cross-origin reads.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(compression());

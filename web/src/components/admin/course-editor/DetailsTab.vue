@@ -54,7 +54,7 @@ watch(
   { immediate: true },
 );
 onMounted(async () => {
-  [cats.value, tags.value] = await Promise.all([catalog.categories(), catalog.tags()]);
+  [cats.value, tags.value] = await Promise.all([catalog.categories(true), catalog.tags(true)]);
 });
 const toMinor = (s: string) => (s.trim() ? Math.round(Number(s) * 100) : 0);
 

@@ -86,7 +86,7 @@ describe('instructor-made courses', () => {
 
     // Hidden from the catalog while DRAFT / IN_REVIEW; the owner can preview it.
     expect((await anon().get(`/courses/${c.slug}`)).status).toBe(404);
-    expect((await as(ins.id).get(`/courses/${c.slug}`)).status).toBe(200);
+    expect((await as(ins.id).get(`/courses/${c.slug}/viewer`)).status).toBe(200);
 
     // Sending for review needs a lesson.
     expect((await as(ins.id).post(`/instructor/courses/${c.id}/status`).send({ status: 'IN_REVIEW' })).status).toBe(400);

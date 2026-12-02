@@ -1,5 +1,5 @@
 // API: instructor sign-up, own profile and documents, course team, and the public instructor directory (2026-11-27).
-import { del, get, patch, post, put } from './client';
+import { del, get, getPublic, patch, post, put } from './client';
 import type { FileUpload, InstructorCard, InstructorDoc, InstructorProfile, Paged, PublicInstructor } from '@/types';
 
 export interface ProfileFields {
@@ -43,7 +43,7 @@ export const addToTeam = (courseId: string, email: string) => post<TeamMember[]>
 export const removeFromTeam = (courseId: string, userId: string) => del<TeamMember[]>(`/instructor/courses/${courseId}/team/${userId}`);
 
 // Public directory (no sign-in)
-export const list = (q: { q?: string; page?: number } = {}) => get<Paged<InstructorCard>>('/instructors', q);
-export const getOne = (id: string) => get<PublicInstructor>(`/instructors/${id}`);
+export const list = (q: { q?: string; page?: number } = {}) => getPublic<Paged<InstructorCard>>('/instructors', q);
+export const getOne = (id: string) => getPublic<PublicInstructor>(`/instructors/${id}`);
 
 export type { InstructorDoc };

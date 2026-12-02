@@ -179,6 +179,30 @@ it exists): upload them again to move them. After that the Volume is no longer n
 5. Redeploy the api, open a lesson as admin and upload a video. It shows "processing" until Bunny has
    encoded it (minutes, depending on length).
 
+## 8. CDN for public pages (Bunny pull zone, no own domain needed)
+
+Public answers (landing, course list, course page, categories, tags, reviews, instructor profiles,
+certificate check) send `Cache-Control: public, s-maxage=300`; everything else sends `private, no-store`.
+The web reads only those public GETs through a Bunny pull zone, without cookies, so visitors in every
+country get them from a nearby Bunny server. Login, lessons, chat, payments, uploads, admin and webhooks
+still go straight to the api.
+
+1. Bunny → **CDN → Add Pull Zone**: name e.g. `ot-api`, **Origin URL** = the api address
+   (`https://<name>.up.railway.app`), tier **Standard**.
+2. In the pull zone:
+   - **Caching → General → Cache expiration time: Respect origin Cache-Control.**
+   - **Caching → General → Query string vary: on** (page 1 and page 2 of a list are different answers).
+   - **General → Origin → Forward host header: off** (Railway finds the service by its own host name).
+3. Vercel → web → Settings → Environment Variables: `VITE_PUBLIC_API_URL` = `https://ot-api.b-cdn.net`
+   (the pull zone host), then redeploy the web. Empty = public pages go straight to the api as before.
+4. Check: open `https://ot-api.b-cdn.net/courses` twice; the second answer has the header `cdn-cache: HIT`.
+   `https://ot-api.b-cdn.net/auth/me` must answer 401 and never `HIT`.
+5. Later, with the company domain: add a hostname such as `cdn-api.<your-domain>` to the pull zone and use it
+   in `VITE_PUBLIC_API_URL`.
+
+Changes made in the admin (course text, banners, categories) reach visitors within about 5 minutes.
+`TRUST_PROXY_HOPS` stays `1`: login and sign-up never pass through the pull zone.
+
 ## Check after each deploy
 
 - `https://api.<your-domain>/health` returns `{"ok":true}`.

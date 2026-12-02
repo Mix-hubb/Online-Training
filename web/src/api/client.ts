@@ -19,6 +19,12 @@ function apiBase(raw: string | undefined): string {
 }
 export const API_BASE = apiBase(import.meta.env.VITE_API_URL as string | undefined);
 
+/** Public pages that the api marks cacheable (landing, course list and page, reviews, instructors) are read
+ *  through a CDN when VITE_PUBLIC_API_URL is set (a Bunny pull zone whose origin is the api), without cookies,
+ *  so visitors get them from a nearby server. Unset: the same api address as everything else. */
+const publicRaw = (import.meta.env.VITE_PUBLIC_API_URL as string | undefined)?.trim();
+export const PUBLIC_API_BASE = publicRaw ? apiBase(publicRaw) : API_BASE;
+
 type Query = Record<string, string | number | boolean | null | undefined>;
 
 export function qs(q?: Query): string {
@@ -32,9 +38,9 @@ export function qs(q?: Query): string {
 /** Called on MUST_CHANGE_PASSWORD / UNAUTHENTICATED so the app can react (set in main.ts). */
 export const apiHooks: { onAuthError?: (code: string) => void } = {};
 
-export async function api<T>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
-  const { json, ...rest } = init;
-  const res = await fetch(`${API_BASE}${path}`, {
+export async function api<T>(path: string, init: RequestInit & { json?: unknown; base?: string } = {}): Promise<T> {
+  const { json, base = API_BASE, ...rest } = init;
+  const res = await fetch(`${base}${path}`, {
     credentials: 'include',
     ...rest,
     headers: { ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(rest.headers ?? {}) },
@@ -50,13 +56,16 @@ export async function api<T>(path: string, init: RequestInit & { json?: unknown 
   const type = res.headers.get('content-type') ?? '';
   // An HTML page means the request reached the web site, not the api: VITE_API_URL is wrong.
   if (type.includes('text/html')) {
-    console.error(`API_URL_WRONG: ${API_BASE}${path} returned a web page. Check VITE_API_URL on the web service and redeploy it.`);
+    console.error(`API_URL_WRONG: ${base}${path} returned a web page. Check VITE_API_URL / VITE_PUBLIC_API_URL on the web service and redeploy it.`);
     throw new ApiError('API_URL_WRONG', res.status, 'The site cannot reach its server. Please try again later.');
   }
   return (type.includes('application/json') ? await res.json() : await res.text()) as T;
 }
 
 export const get = <T>(path: string, q?: Query) => api<T>(`${path}${qs(q)}`);
+/** A cacheable public GET through the CDN (no cookies). fresh: go straight to the api instead, e.g. right after an edit. */
+export const getPublic = <T>(path: string, q?: Query, fresh = false) =>
+  fresh ? get<T>(path, q) : api<T>(`${path}${qs(q)}`, { base: PUBLIC_API_BASE, credentials: 'omit' });
 export const post = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'POST', json });
 export const put = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'PUT', json });
 export const patch = <T>(path: string, json: unknown = {}) => api<T>(path, { method: 'PATCH', json });

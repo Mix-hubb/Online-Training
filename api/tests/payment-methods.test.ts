@@ -47,7 +47,7 @@ describe('payment methods', () => {
     const co = await as(u.id).post(`/courses/${c.id}/checkout/bank-transfer`);
     const orderId = co.body.order.id;
     expect((await as(u.id).get('/orders')).body).toHaveLength(0);
-    const detail = await as(u.id).get(`/courses/${c.slug}`);
+    const detail = await as(u.id).get(`/courses/${c.slug}/viewer`);
     expect(detail.body.viewer.pendingOrder).toMatchObject({ id: orderId, underReview: false });
 
     // Not someone else's; then cancel frees the course page for another method.
@@ -55,7 +55,7 @@ describe('payment methods', () => {
     expect((await as(u.id).post(`/orders/${orderId}/cancel`)).status).toBe(200);
     expect((await prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe('FAILED');
     // Only the unfinished Stripe checkout is left, which does not lock the purchase card.
-    expect((await as(u.id).get(`/courses/${c.slug}`)).body.viewer.pendingOrder.status).toBe('PENDING');
+    expect((await as(u.id).get(`/courses/${c.slug}/viewer`)).body.viewer.pendingOrder.status).toBe('PENDING');
     expect((await as(u.id).post(`/orders/${orderId}/cancel`)).status).toBe(409);
 
     // With a slip under review: listed, and no longer cancellable.
@@ -63,7 +63,7 @@ describe('payment methods', () => {
     expect(again).not.toBe(orderId);
     await as(u.id).post(`/orders/${again}/slip`).send({ file: { dataBase64: pngBase64(500) } });
     expect((await as(u.id).get('/orders')).body.map((o: { id: string }) => o.id)).toEqual([again]);
-    expect((await as(u.id).get(`/courses/${c.slug}`)).body.viewer.pendingOrder.underReview).toBe(true);
+    expect((await as(u.id).get(`/courses/${c.slug}/viewer`)).body.viewer.pendingOrder.underReview).toBe(true);
     expect((await as(u.id).post(`/orders/${again}/cancel`)).status).toBe(409);
   });
 

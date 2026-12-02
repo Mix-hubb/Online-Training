@@ -9,11 +9,15 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
+import { cachePublic } from '../../lib/cache.js';
 import { AppError } from '../../lib/errors.js';
 import { paged } from '../../lib/pagination.js';
 import { cardInclude, catalogOrder, courseCard } from '../catalog/catalog.service.js';
 import { docView } from './profile.service.js';
 import { pinnedInstructorIds } from '../landing/landing.service.js';
+
+/** Longer than the CDN may keep the page (5 min + 10 min stale). */
+const PUBLIC_DOC_TTL = 3600;
 
 export const publicInstructorsRouter = Router();
 
@@ -30,6 +34,7 @@ const publishedTaught = (userId?: string): Prisma.CourseWhereInput => ({
 
 publicInstructorsRouter.get(
   '/instructors',
+  cachePublic,
   h(async (req, res) => {
     const q = listQuery.parse(req.query);
     const where: Prisma.UserWhereInput = {
@@ -94,6 +99,7 @@ publicInstructorsRouter.get(
 
 publicInstructorsRouter.get(
   '/instructors/:id',
+  cachePublic,
   h(async (req, res) => {
     const u = await prisma.user.findFirst({
       where: { id: req.params.id, role: 'INSTRUCTOR', status: 'ACTIVE', instructorProfile: { status: 'APPROVED' } },
@@ -117,7 +123,7 @@ publicInstructorsRouter.get(
       bio: p.bio,
       expertise: p.expertise,
       approvedAt: p.reviewedAt,
-      documents: (await Promise.all(p.documents.map(docView))).map(({ isPublic: _p, sizeBytes: _s, ...d }) => d),
+      documents: (await Promise.all(p.documents.map((d) => docView(d, PUBLIC_DOC_TTL)))).map(({ isPublic: _p, sizeBytes: _s, ...d }) => d),
       courses: courses.map(courseCard),
     });
   }),

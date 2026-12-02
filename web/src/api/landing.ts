@@ -1,5 +1,5 @@
 // API: landing content (banners, texts, footer, partner logos).
-import { get } from './client';
+import { getPublic } from './client';
 import type { Landing } from '@/types';
 
-export const landing = () => get<Landing>('/landing');
+export const landing = () => getPublic<Landing>('/landing');

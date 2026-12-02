@@ -9,18 +9,25 @@ import vuetify from 'vite-plugin-vuetify';
  * Same normalisation as src/api/client.ts (adds https://, drops a trailing slash). Nothing is added when the
  * value is missing or not a valid URL.
  */
-function preconnectApi(mode: string): Plugin {
-  const raw = (loadEnv(mode, process.cwd(), 'VITE_').VITE_API_URL ?? '').trim().replace(/\/+$/, '');
-  let origin = '';
+function originOf(value: string | undefined): string {
+  const raw = (value ?? '').trim().replace(/\/+$/, '');
   try {
-    if (raw) origin = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;
+    return raw ? new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin : '';
   } catch {
-    origin = '';
+    return '';
   }
-  return {
-    name: 'preconnect-api',
-    transformIndexHtml: () => (origin ? [{ tag: 'link', attrs: { rel: 'preconnect', href: origin, crossorigin: 'use-credentials' }, injectTo: 'head' }] : []),
-  };
+}
+
+function preconnectApi(mode: string): Plugin {
+  const env = loadEnv(mode, process.cwd(), 'VITE_');
+  const api = originOf(env.VITE_API_URL);
+  // The CDN for public pages (VITE_PUBLIC_API_URL) is read without cookies, so its connection is a separate one.
+  const cdn = originOf(env.VITE_PUBLIC_API_URL);
+  const tags = [
+    ...(api ? [{ tag: 'link', attrs: { rel: 'preconnect', href: api, crossorigin: 'use-credentials' }, injectTo: 'head' as const }] : []),
+    ...(cdn && cdn !== api ? [{ tag: 'link', attrs: { rel: 'preconnect', href: cdn, crossorigin: 'anonymous' }, injectTo: 'head' as const }] : []),
+  ];
+  return { name: 'preconnect-api', transformIndexHtml: () => tags };
 }
 
 export default defineConfig(({ mode }) => ({

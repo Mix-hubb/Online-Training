@@ -10,6 +10,9 @@ const schema = z.object({
   WEB_URL: z.string().url().default('http://localhost:5173'),
   API_URL: z.string().url().default('http://localhost:4000'),
   COOKIE_DOMAIN: z.string().optional().default(''),
+  /** Proxies in front of the api that add X-Forwarded-For: 1 = Railway only; 2 = a CDN that forwards every request + Railway.
+   *  Wrong value: every visitor looks like the CDN's address and shares one login / sign-up rate limit. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
 
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
 
