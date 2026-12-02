@@ -101,7 +101,7 @@ export interface LearnLesson {
   durationSec: number;
   videoStatus: 'PROCESSING' | 'READY' | 'FAILED';
   attachmentUrls: string[];
-  /** Free preview lesson: open to anyone signed in, in any order. */
+  /** Free preview lesson: open to anyone, without an account, in any order. */
   isFreePreview?: boolean;
   unlocked: boolean;
   completed: boolean;

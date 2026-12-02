@@ -30,7 +30,8 @@ export const userRoutes: RouteRecordRaw[] = [
   { path: '/messages/:threadId?', name: 'messages', component: () => import('@/pages/user/messages/MessagesPage.vue'), meta: { auth: true } },
 
   // Learning
-  { path: '/learn/:slug', name: 'learn', component: () => import('@/pages/user/learn/LearnPage.vue'), meta: { auth: true } },
+  // No meta.auth: guests may watch free preview lessons. The page sends them to log in for anything else.
+  { path: '/learn/:slug', name: 'learn', component: () => import('@/pages/user/learn/LearnPage.vue') },
   { path: '/learn/:slug/quiz', name: 'quiz', component: () => import('@/pages/user/learn/QuizPage.vue'), meta: { auth: true } },
   { path: '/learn/:slug/result/:attemptId?', name: 'quiz-result', component: () => import('@/pages/user/learn/ResultPage.vue'), meta: { auth: true } },
 

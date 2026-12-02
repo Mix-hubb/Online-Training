@@ -16,7 +16,7 @@ import { duration } from '@/utils/format';
 
 const props = defineProps<{ course: AdminCourse }>();
 const emit = defineEmits<{ changed: [] }>();
-// free: a free preview lesson (2026-11-27): anyone signed in can watch it without buying the course.
+// free: a free preview lesson (2026-11-27): anyone can watch it, without an account.
 const edit = ref<{ id: string | null; title: string; description: string; attachments: string; free: boolean } | null>(null);
 const del = ref<AdminLesson | null>(null);
 const busy = ref(false);
@@ -220,7 +220,7 @@ const h = (x: number) => (x >= 2160 ? '4K' : `${x}p`);
           <template #label>
             <span>
               <span class="d-block">Free preview</span>
-              <span class="d-block text-caption text-muted">Anyone signed in can watch this lesson without buying the course.</span>
+              <span class="d-block text-caption text-muted">Anyone can watch this lesson, without an account or buying the course.</span>
             </span>
           </template>
         </v-checkbox>

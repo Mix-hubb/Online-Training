@@ -64,10 +64,17 @@ export async function optionalAuth(req: Request, _res: Response, next: NextFunct
   next();
 }
 
-export async function requireAuth(req: Request, _res: Response, next: NextFunction) {
+/** Like requireAuth, but a visitor without a session passes as a guest (req.user stays empty). */
+export const guestOrAuth = (req: Request, _res: Response, next: NextFunction) => admit(req, next, true);
+export const requireAuth = (req: Request, _res: Response, next: NextFunction) => admit(req, next, false);
+
+async function admit(req: Request, next: NextFunction, guestOk: boolean) {
   try {
     const user = await loadUser(req);
-    if (!user) throw new AppError('UNAUTHENTICATED', 401);
+    if (!user) {
+      if (guestOk) return next();
+      throw new AppError('UNAUTHENTICATED', 401);
+    }
     if (user.status === 'BANNED') throw new AppError('BANNED', 403);
     if (user.mustChangePassword && !MUST_CHANGE_ALLOWED.has(req.originalUrl.split('?')[0])) {
       throw new AppError('MUST_CHANGE_PASSWORD', 403);

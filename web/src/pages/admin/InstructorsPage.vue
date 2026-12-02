@@ -42,7 +42,7 @@ watch(
 watch(
   () => [q.value.approval, q.value.page],
   () => {
-    void router.replace({ query: { approval: q.value.approval } });
+    void router.replace({ query: { approval: q.value.approval }, state: { keepScroll: true } });
     void load();
   },
 );

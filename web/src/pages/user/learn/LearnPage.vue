@@ -7,6 +7,7 @@ import LessonSidebar from '@/components/learn/LessonSidebar.vue';
 import QualityMenu from '@/components/learn/QualityMenu.vue';
 import * as learningApi from '@/api/learning';
 import { ApiError } from '@/api/client';
+import { useAuthStore } from '@/stores/auth';
 import { useHls } from '@/composables/useHls';
 import { useProgressReporter } from '@/composables/useProgressReporter';
 import type { LearnData, LearnLesson } from '@/types';
@@ -14,6 +15,7 @@ import { duration } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const slug = String(route.params.slug);
 const data = ref<LearnData | null>(null);
 const currentId = ref<string | null>(null);
@@ -77,15 +79,20 @@ async function open(id: string, autoplay = false) {
   }
 }
 
+const toLogin = () => void router.replace({ name: 'login', query: { next: route.fullPath } });
+
 onMounted(async () => {
   try {
     await refresh();
   } catch (e) {
+    if (e instanceof ApiError && e.code === 'UNAUTHENTICATED') return toLogin();
     if (e instanceof ApiError && e.code === 'NOT_ENROLLED') return void router.replace(`/courses/${slug}`);
     return void router.replace({ name: 'course-unavailable' });
   }
   const d = data.value!;
   const wanted = String(route.query.lesson ?? d.enrollment?.lastLessonId ?? '');
+  // A guest came for something other than a free lesson (e.g. a "Start learning" link in a mail): log in first.
+  if (!auth.user && !d.lessons.some((l) => l.id === wanted && l.unlocked)) return toLogin();
   const pick = d.lessons.find((l) => l.id === wanted && l.unlocked) ?? d.lessons.find((l) => l.unlocked && !l.completed) ?? d.lessons[0];
   if (pick) await open(pick.id);
 });
@@ -97,6 +104,7 @@ onMounted(async () => {
     <div v-if="data.preview" class="callout mb-2">Preview mode: progress is not saved.</div>
     <div v-else-if="data.freePreview" class="callout mb-2">
       <span class="flex-grow-1">Free preview: you can watch the lessons marked free. Get the course to open every lesson and the final test.</span>
+      <v-btn v-if="!auth.user" size="small" variant="outlined" :to="{ name: 'login', query: { next: `/courses/${slug}` } }">Log in</v-btn>
       <v-btn size="small" color="primary" :to="`/courses/${slug}`">Get the course</v-btn>
     </div>
     <div class="top">

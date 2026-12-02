@@ -12,17 +12,26 @@ const q = ref('');
 const page = ref(1);
 const data = ref<Paged<InstructorCard> | null>(null);
 const failed = ref(false);
+const loading = ref(true);
+let latest = 0; // a slow answer to an older search must not replace the newest one
 async function load() {
+  const mine = ++latest;
+  loading.value = true;
   failed.value = false;
   try {
-    data.value = await api.list({ q: q.value.trim() || undefined, page: page.value, pageSize: PAGE_SIZE });
+    const r = await api.list({ q: q.value.trim() || undefined, page: page.value, pageSize: PAGE_SIZE });
+    if (mine === latest) data.value = r;
   } catch {
-    failed.value = true;
+    if (mine === latest) failed.value = true;
+  } finally {
+    if (mine === latest) loading.value = false;
   }
 }
 onMounted(load);
 let t: ReturnType<typeof setTimeout> | undefined;
 watch(q, () => {
+  latest++; // drop the answer still on its way: it is for the old search
+  loading.value = true;
   page.value = 1;
   clearTimeout(t);
   t = setTimeout(load, 250);
@@ -46,7 +55,7 @@ watch(page, async () => {
       </div>
     </header>
 
-    <div v-if="!data && !failed" class="grid">
+    <div v-if="loading && !data?.items.length" class="grid">
       <v-skeleton-loader v-for="i in PAGE_SIZE" :key="i" type="list-item-avatar-two-line, paragraph" color="surface" class="panel" />
     </div>
     <EmptyState v-else-if="failed" icon="mdi-cloud-alert-outline" title="Instructors could not be loaded" text="Check your connection and try again." action-label="Try again" @action="load" />

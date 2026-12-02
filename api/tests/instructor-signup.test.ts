@@ -156,6 +156,29 @@ describe('free preview lessons', () => {
     expect(detail.body.lessons.map((l: { isFreePreview: boolean }) => l.isFreePreview)).toEqual([false, true, false]);
   });
 
+  it('a guest without an account plays only the free lessons of a published course', async () => {
+    const owner = await makeUser('INSTRUCTOR');
+    const c = await makeCourse({ ownerId: owner.id, isFree: false, priceMinor: 5000, lessons: 3, freePreview: [2] });
+    const [l1, l2] = c.lessons;
+    const learn = await anon().get(`/courses/${c.slug}/learn`);
+    expect(learn.status).toBe(200);
+    expect(learn.headers['cache-control']).toContain('no-store');
+    expect(learn.body).toMatchObject({ preview: false, freePreview: true, enrollment: null });
+    expect(learn.body.lessons.map((l: { unlocked: boolean }) => l.unlocked)).toEqual([false, true, false]);
+    expect((await anon().get(`/lessons/${l2.id}/play`)).status).toBe(200);
+    expect((await anon().get(`/lessons/${l1.id}/play`)).status).toBe(401);
+    expect((await anon().put(`/lessons/${l2.id}/progress`).send({ position: 5, watchedDelta: 5 })).status).toBe(401);
+
+    const none = await makeCourse({ ownerId: owner.id, lessons: 1 });
+    expect((await anon().get(`/courses/${none.slug}/learn`)).status).toBe(401);
+    const draft = await makeCourse({ ownerId: owner.id, status: 'DRAFT', freePreview: [1] });
+    expect((await anon().get(`/courses/${draft.slug}/learn`)).status).toBe(401);
+    expect((await anon().get(`/lessons/${draft.lessons[0].id}/play`)).status).toBe(401);
+
+    const banned = await makeUser('USER', { status: 'BANNED' });
+    expect((await as(banned.id).get(`/lessons/${l2.id}/play`)).status).toBe(403);
+  });
+
   it('nothing is free on a course that is not published', async () => {
     const owner = await makeUser('INSTRUCTOR');
     const u = await makeUser();

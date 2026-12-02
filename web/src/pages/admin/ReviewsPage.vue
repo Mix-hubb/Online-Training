@@ -46,7 +46,7 @@ watch(
   () => ({ ...q.value }),
   (now, before) => {
     if (now.page === before.page && now.page !== 1) return void (q.value.page = 1); // a filter changed: back to page 1
-    void router.replace({ query: { ...(now.courseId ? { course: now.courseId } : {}), ...(now.status ? { status: now.status } : {}) } });
+    void router.replace({ query: { ...(now.courseId ? { course: now.courseId } : {}), ...(now.status ? { status: now.status } : {}) }, state: { keepScroll: true } });
     clearTimeout(t);
     t = setTimeout(load, now.q !== before.q ? 300 : 0);
   },

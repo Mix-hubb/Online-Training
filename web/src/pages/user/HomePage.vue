@@ -22,7 +22,7 @@ const route = useRoute();
 const router = useRouter();
 const { landing, load } = useLanding();
 
-const filters = ref<catalog.CourseQuery>({
+const fromUrl = (): catalog.CourseQuery => ({
   q: String(route.query.q ?? ''),
   category: String(route.query.category ?? ''),
   level: String(route.query.level ?? ''),
@@ -30,6 +30,7 @@ const filters = ref<catalog.CourseQuery>({
   tag: String(route.query.tag ?? ''),
   page: Number(route.query.page ?? 1),
 });
+const filters = ref<catalog.CourseQuery>(fromUrl());
 const result = ref<Paged<Card> | null>(null);
 const loading = ref(true);
 const failed = ref(false);
@@ -44,27 +45,43 @@ const learner = computed(() => !!auth.user && auth.user.role !== 'PARTNER');
 const texts = computed(() => (landing.value?.sections?.hero?.content ?? {}) as Record<string, string>);
 
 let t: ReturnType<typeof setTimeout> | undefined;
+let latest = 0; // a slow answer to an older search must not replace the newest one
 async function fetchCourses() {
+  const mine = ++latest;
   loading.value = true;
   failed.value = false;
   try {
-    result.value = await catalog.listCourses({ ...filters.value, pageSize: 12 });
+    const r = await catalog.listCourses({ ...filters.value, pageSize: 12 });
+    if (mine === latest) result.value = r;
   } catch {
-    failed.value = true;
+    if (mine === latest) failed.value = true;
   } finally {
-    loading.value = false;
+    if (mine === latest) loading.value = false;
   }
 }
+let written = ''; // the query this page last put in the URL itself
+const key = (q: object) => JSON.stringify(Object.entries(q).map(([k, v]) => [k, String(v)]).sort());
 watch(
   filters,
   (f) => {
     clearTimeout(t);
+    latest++; // drop the answer still on its way: it is for the old filters
+    loading.value = true;
     t = setTimeout(() => {
-      void router.replace({ query: Object.fromEntries(Object.entries(f).filter(([, v]) => v && v !== 1)) });
+      const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v && v !== 1));
+      written = key(query);
+      void router.replace({ query, state: { keepScroll: true } });
       void fetchCourses();
     }, 250);
   },
   { deep: true },
+);
+// The URL changed some other way ("See free courses", the Courses link, Back): apply its filters.
+watch(
+  () => route.query,
+  (q) => {
+    if (route.name === 'home' && key(q) !== written) filters.value = fromUrl();
+  },
 );
 
 onMounted(async () => {
@@ -141,7 +158,8 @@ function clear() {
       </div>
       <CourseFilters v-model="filters" :categories="categories" :tags="tags" />
 
-      <div v-if="loading && !result" class="grid">
+      <!-- An empty old result says nothing about the new search: show the placeholder, not "No courses yet". -->
+      <div v-if="loading && !result?.items.length" class="grid">
         <v-skeleton-loader v-for="i in 6" :key="i" type="image, article" color="surface" class="panel" />
       </div>
       <EmptyState v-else-if="failed" icon="mdi-cloud-alert-outline" title="Courses could not be loaded" text="Check your connection and try again." action-label="Try again" @action="fetchCourses" />
@@ -183,7 +201,7 @@ function clear() {
         <router-link v-if="auth.user" to="/profile" class="band-btn primary">Go to My learning</router-link>
         <template v-else>
           <router-link to="/register" class="band-btn primary">Create free account</router-link>
-          <router-link :to="{ path: '/', query: { price: 'free' } }" class="band-btn">See free courses</router-link>
+          <router-link :to="{ path: '/', query: { price: 'free' }, hash: '#catalog' }" class="band-btn">See free courses</router-link>
         </template>
       </div>
     </section>

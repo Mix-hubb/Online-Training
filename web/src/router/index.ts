@@ -16,9 +16,11 @@ export const router = createRouter({
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/pages/errors/NotFoundPage.vue') },
   ],
   // #hash links (e.g. "Browse courses" -> #catalog) glide to that section, below the sticky header.
-  // Back/forward restore the old position; any other navigation starts at the top.
+  // Back/forward restore the old position; any other navigation starts at the top, except a page that only writes
+  // its filters to the URL: router.replace({ query, state: { keepScroll: true } }).
   scrollBehavior(to, _from, saved) {
     if (saved) return saved;
+    if (window.history.state?.keepScroll) return false;
     if (to.hash) return { el: to.hash, top: 88, behavior: 'smooth' };
     return { top: 0 };
   },

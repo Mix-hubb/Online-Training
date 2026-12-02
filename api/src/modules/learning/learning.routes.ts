@@ -1,17 +1,17 @@
-// Enrollment, player, progress (requireAuth).
+// Enrollment, player, progress (requireAuth; guests may open and play free preview lessons, 2026-12-03).
 //   POST /courses/:id/enroll        (free + PUBLISHED only; paid -> NOT_FREE)
 //   GET  /me/courses                (My learning + status per course)
 //   GET  /me/continue               (last lesson per enrollment for Resume buttons)
 //   GET  /courses/:slug/learn       (lessons + progress for current cycle + lock state + quiz lock)
 //   GET  /lessons/:id/play          (signed short-lived URL; owner, admin or assigned instructor; LOCKED if previous not done;
-//                                    a free preview lesson of a PUBLISHED course: any signed-in user)
+//                                    a free preview lesson of a PUBLISHED course: anyone, no account needed)
 //   PUT  /lessons/:id/progress      { position, watchedDelta }
 import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { body } from '../../lib/validate.js';
-import { requireAuth, requireLearner } from '../../middleware/auth.js';
+import { guestOrAuth, requireAuth, requireLearner } from '../../middleware/auth.js';
 import { isAssigned } from '../../middleware/roles.js';
 import { isHidden } from '../courses/access.js';
 import { video, allowedRenditions } from '../../providers/video/index.js';
@@ -22,6 +22,7 @@ import { progressBody } from './learning.schemas.js';
 
 export const learningRouter = Router();
 const auth = [requireAuth, requireLearner];
+const guest = [guestOrAuth, requireLearner];
 
 const PLAY_TTL_SEC = 2 * 3600;
 
@@ -55,9 +56,9 @@ async function staffCanPreview(userId: string, role: string, courseId: string) {
 
 learningRouter.get(
   '/courses/:slug/learn',
-  ...auth,
+  ...guest,
   h(async (req, res) => {
-    const user = req.user!;
+    const user = req.user;
     // The course and the learner's enrollment (looked up by the course slug) in one round of queries.
     const [course, enrollment] = await Promise.all([
       prisma.course.findUnique({
@@ -67,14 +68,15 @@ learningRouter.get(
           quiz: { select: { id: true, passPercent: true, timeLimitMin: true, maxAttempts: true, _count: { select: { questions: true } } } },
         },
       }),
-      prisma.enrollment.findFirst({ where: { userId: user.id, course: { slug: req.params.slug } } }),
+      user ? prisma.enrollment.findFirst({ where: { userId: user.id, course: { slug: req.params.slug } } }) : null,
     ]);
     if (!course) throw new AppError('NOT_FOUND', 404);
-    const preview = !enrollment && (await staffCanPreview(user.id, user.role, course.id));
+    const preview = !!user && !enrollment && (await staffCanPreview(user.id, user.role, course.id));
     // Not enrolled: a PUBLISHED course with free preview lessons opens with only those lessons unlocked.
     const freeOnly = !enrollment && !preview && course.status === 'PUBLISHED' && course.lessons.some((l) => l.isFreePreview);
+    if (!user && !freeOnly) throw new AppError('UNAUTHENTICATED', 401);
     if (!enrollment && !preview && !freeOnly) throw new AppError('NOT_ENROLLED', 403);
-    if (enrollment && isHidden(course.status) && user.role !== 'ADMIN') throw new AppError('NOT_FOUND', 404);
+    if (enrollment && isHidden(course.status) && user?.role !== 'ADMIN') throw new AppError('NOT_FOUND', 404);
 
     const ids = course.lessons.map((l) => l.id);
     const [progress, attemptsUsed] = await Promise.all([
@@ -132,19 +134,21 @@ learningRouter.get(
 
 learningRouter.get(
   '/lessons/:id/play',
-  ...auth,
+  ...guest,
   h(async (req, res) => {
-    const user = req.user!;
+    const user = req.user;
     // The lesson and the learner's enrollment in its course, in one round of queries.
     const [lesson, enrollment] = await Promise.all([
       prisma.lesson.findUnique({ where: { id: req.params.id }, include: { course: true, renditions: true } }),
-      prisma.enrollment.findFirst({ where: { userId: user.id, course: { lessons: { some: { id: req.params.id } } } } }),
+      user ? prisma.enrollment.findFirst({ where: { userId: user.id, course: { lessons: { some: { id: req.params.id } } } } }) : null,
     ]);
     if (!lesson) throw new AppError('NOT_FOUND', 404);
+    const isFree = lesson.isFreePreview && lesson.course.status === 'PUBLISHED';
+    if (!user && !isFree) throw new AppError('UNAUTHENTICATED', 401);
     const [, progress] = await Promise.all([
       enrollment
         ? assertLessonUnlocked(enrollment, lesson)
-        : lesson.isFreePreview && lesson.course.status === 'PUBLISHED'
+        : isFree || !user
           ? Promise.resolve()
           : staffCanPreview(user.id, user.role, lesson.courseId).then((ok) => {
               if (!ok) throw new AppError('NOT_ENROLLED', 403);
