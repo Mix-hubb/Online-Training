@@ -112,21 +112,15 @@ describe('payment methods', () => {
     expect(await prisma.revenueEntry.count({ where: { orderId } })).toBe(1);
   });
 
-  it('markOrderPaid idempotent across Stripe, slip, Bitcoin', async () => {
+  it('markOrderPaid idempotent across Stripe and slips', async () => {
     const u = await makeUser();
     const c = await makeCourse({ isFree: false, priceMinor: 1000, priceThbMinor: 35000 });
     await prisma.partner.create({ data: { name: 'P', sharePercentBp: 1000 } });
-    const o = await prisma.order.create({ data: { userId: u.id, courseId: c.id, amountMinor: 1000, currency: 'usd', provider: 'CRYPTO', providerRef: 'btc_1' } });
+    const o = await prisma.order.create({ data: { userId: u.id, courseId: c.id, amountMinor: 1000, currency: 'usd', provider: 'CRYPTO', method: 'usdt', status: 'AWAITING_SLIP' } });
     // Three different sources race for the same order.
     await Promise.all([markOrderPaid(o.id), markOrderPaid(o.id, { stripePaymentIntentId: 'pi_x' }), markOrderPaid(o.id)]);
     expect(await prisma.enrollment.count({ where: { userId: u.id } })).toBe(1);
     expect(await prisma.revenueEntry.count({ where: { orderId: o.id } })).toBe(1);
   });
 
-  it('Bitcoin is unavailable until a provider is chosen', async () => {
-    const u = await makeUser();
-    const c = await makeCourse({ isFree: false, priceMinor: 1000 });
-    const r = await as(u.id).post(`/courses/${c.id}/checkout`).send({ method: 'btc', currency: 'usd' });
-    expect(r.body.error.code).toBe('PAYMENT_METHOD_UNAVAILABLE');
-  });
 });

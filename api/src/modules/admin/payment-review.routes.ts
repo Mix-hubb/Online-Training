@@ -1,4 +1,4 @@
-// Bank-transfer slip review. Spec 15.6. Approve and reject each run once (SLIP_ALREADY_REVIEWED).
+// Bank-transfer and USDT slip review. Spec 15.6. Approve and reject each run once (SLIP_ALREADY_REVIEWED).
 //   GET  /admin/payments/review?status=PENDING|APPROVED|REJECTED
 //   POST /admin/payments/:orderId/approve           -> markOrderPaid (enrollment + ledger + receipt mail)
 //   POST /admin/payments/:orderId/reject  { reason } -> learner notified and mailed, can upload a new slip
@@ -12,7 +12,7 @@ import { writeAudit } from '../../lib/audit.js';
 import { notify } from '../../lib/notify.js';
 import { markOrderPaid } from '../../lib/order-paid.js';
 import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
-import { formatMoney } from '../../lib/money.js';
+import { transferAmount, transferPage } from '../payments/usdt-wallet.js';
 import { slipRejectedMail } from '../../mail.js';
 import { config } from '../../config.js';
 import { storage } from '../../providers/storage/index.js';
@@ -39,6 +39,7 @@ paymentReviewAdminRouter.get(
           slipId: s.id,
           status: s.status,
           reason: s.reason,
+          txHash: s.txHash,
           createdAt: s.createdAt,
           reviewedAt: s.reviewedAt,
           url: await storage.signedUrl(s.storageKey, 300),
@@ -47,6 +48,9 @@ paymentReviewAdminRouter.get(
             status: s.order.status,
             amountMinor: s.order.amountMinor,
             currency: s.order.currency,
+            method: s.order.method,
+            payNetwork: s.order.payNetwork,
+            payAddress: s.order.payAddress,
             createdAt: s.order.createdAt,
             user: s.order.user,
             course: s.order.course,
@@ -90,11 +94,12 @@ paymentReviewAdminRouter.post(
       });
       if (flipped.count === 0) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { course: true } });
-      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted: ${reason}`, `/checkout/bank-transfer/${o.id}`, tx);
+      const page = transferPage(o);
+      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted: ${reason}`, page, tx);
       const to = await mailAddressOf(tx, o.userId);
       if (to) {
-        const link = `${config.WEB_URL}/checkout/bank-transfer/${o.id}`;
-        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: formatMoney(o.amountMinor, o.currency), reason, link }));
+        const link = `${config.WEB_URL}${page}`;
+        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: transferAmount(o), reason, link }));
       }
       await writeAudit(req.user!.id, 'payment_slip.reject', 'Order', orderId, { slipId: slip.id, reason }, tx);
       return o;

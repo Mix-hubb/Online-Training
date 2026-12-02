@@ -1,10 +1,11 @@
-// API: bank-transfer slip review.
+// API: bank-transfer and USDT slip review.
 import { get, post } from '../client';
 
 export interface SlipRow {
   slipId: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reason: string | null;
+  txHash: string | null;
   createdAt: string;
   reviewedAt: string | null;
   url: string;
@@ -13,6 +14,9 @@ export interface SlipRow {
     status: string;
     amountMinor: number;
     currency: string;
+    method: string | null;
+    payNetwork: string | null;
+    payAddress: string | null;
     createdAt: string;
     user: { id: string; name: string; email: string };
     course: { id: string; title: string };

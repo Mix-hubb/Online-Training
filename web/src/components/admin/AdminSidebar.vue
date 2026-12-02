@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (support, bank slips).
+// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (support, payment slips).
 // Grading is done by instructors only (admin grading page removed 2026-12-01).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -14,7 +14,7 @@ const items = computed(() => [
   { to: '/admin', title: 'Dashboard', exact: true },
   { to: '/admin/courses', title: 'Courses' },
   { to: '/admin/support', title: 'Support inbox', count: counts.value.support },
-  { to: '/admin/payments/review', title: 'Bank slips', count: counts.value.slips },
+  { to: '/admin/payments/review', title: 'Payment slips', count: counts.value.slips },
   { to: '/admin/instructors', title: 'Instructors' },
   { to: '/admin/partners', title: 'Partners' },
   { to: '/admin/revenue', title: 'Revenue share' },

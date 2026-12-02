@@ -5,6 +5,7 @@ import { AppError } from '../../lib/errors.js';
 import { paged } from '../../lib/pagination.js';
 import type { CourseListQuery } from './catalog.schemas.js';
 import { availableMethods } from '../payments/checkout-methods.js';
+import { usdtWallet } from '../payments/usdt-wallet.js';
 import { ratingSummary } from '../reviews/reviews.service.js';
 import { isHidden } from '../courses/access.js';
 
@@ -133,7 +134,7 @@ export async function courseDetail(slug: string, viewer?: User) {
           maxAttempts: c.quiz.maxAttempts,
         }
       : null,
-    paymentMethods: c.isFree ? [] : availableMethods(c),
+    paymentMethods: c.isFree ? [] : availableMethods(c, { usdt: (await usdtWallet()) !== null }),
     rating: { average: rating.average, count: rating.count },
     viewer: viewer
       ? {

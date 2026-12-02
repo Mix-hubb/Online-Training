@@ -4,7 +4,6 @@ import { prisma } from '../../db.js';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { markOrderPaid } from '../../lib/order-paid.js';
-import { cryptoProvider } from '../../providers/payments/index.js';
 import { resolveMethod, STRIPE_MIN, type PayCurrency, type PayMethod } from './checkout-methods.js';
 import { stripe } from './stripe.js';
 import { isHidden } from '../courses/access.js';
@@ -31,24 +30,17 @@ export function orderView(o: Order & { course?: { title: string; slug: string } 
     createdAt: o.createdAt,
     paidAt: o.paidAt,
     expiresAt: o.expiresAt,
+    payNetwork: o.payNetwork,
+    payAddress: o.payAddress,
     course: o.course ? { title: o.course.title, slug: o.course.slug } : undefined,
   };
 }
 
-/** Card / PromptPay through Stripe Checkout, or Bitcoin through the crypto provider. Returns the URL to redirect to. */
+/** Card / PromptPay through Stripe Checkout. Returns the URL to redirect to. */
 export async function startCheckout(user: User, courseId: string, method: PayMethod, currency: PayCurrency) {
   const course = await loadPurchasable(courseId, user.id);
-  if (method === 'bank') throw new AppError('VALIDATION_FAILED', 400, 'Use the bank transfer checkout');
+  if (method === 'bank' || method === 'usdt') throw new AppError('VALIDATION_FAILED', 400, 'Use the transfer checkout');
   const option = resolveMethod(course, method, currency);
-
-  if (method === 'btc') {
-    const order = await prisma.order.create({
-      data: { userId: user.id, courseId, amountMinor: option.amountMinor, currency, provider: 'CRYPTO', method: 'btc' },
-    });
-    const charge = await cryptoProvider.createCharge({ orderId: order.id, amountMinor: option.amountMinor, currency });
-    await prisma.order.update({ where: { id: order.id }, data: { providerRef: charge.providerChargeId } });
-    return { orderId: order.id, url: charge.checkoutUrl };
-  }
 
   // Check before creating the order, or every click while Stripe is not set up leaves a stray PENDING order.
   if (!stripe && !config.DEV_FAKE_PAYMENTS) throw new AppError('PAYMENT_METHOD_UNAVAILABLE', 503, 'Card payments are not set up');

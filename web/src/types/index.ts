@@ -5,7 +5,7 @@ export type Level = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
 export type CourseStatus = 'DRAFT' | 'IN_REVIEW' | 'PUBLISHED' | 'ARCHIVED';
 export type InstructorStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 export type Currency = 'usd' | 'thb';
-export type PayMethod = 'card' | 'promptpay' | 'bank' | 'btc';
+export type PayMethod = 'card' | 'promptpay' | 'bank' | 'usdt';
 
 export interface CurrentUser {
   id: string;
@@ -211,7 +211,16 @@ export interface Order {
   createdAt: string;
   paidAt: string | null;
   expiresAt: string | null;
+  /** USDT transfer: the network and wallet shown when the order was made. */
+  payNetwork?: string | null;
+  payAddress?: string | null;
   course?: { title: string; slug: string; thumbnailUrl?: string | null };
+}
+
+export interface UsdtWallet {
+  network: string;
+  address: string;
+  note: string | null;
 }
 
 export interface BankDetails {
@@ -226,6 +235,7 @@ export interface Slip {
   id: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
   reason: string | null;
+  txHash?: string | null;
   createdAt: string;
   reviewedAt: string | null;
   url: string;

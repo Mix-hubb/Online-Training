@@ -1,11 +1,12 @@
 // Landing data loader: banners, sections (hero, home texts, footer, company, pinned instructors), partner logos.
 import { prisma } from '../../db.js';
+import { SETTINGS_KEYS } from '../payments/usdt-wallet.js';
 
 export async function loadLanding() {
   const [banners, sections, partners] = await Promise.all([
     prisma.banner.findMany({ where: { isActive: true }, orderBy: { order: 'asc' } }),
     // "bank" holds bank-transfer details and is served by /payments/bank-details instead.
-    prisma.landingSection.findMany({ where: { key: { not: 'bank' } }, orderBy: { order: 'asc' } }),
+    prisma.landingSection.findMany({ where: { key: { notIn: SETTINGS_KEYS } }, orderBy: { order: 'asc' } }),
     prisma.partner.findMany({
       where: { showLogo: true, logoUrl: { not: null } },
       orderBy: [{ logoOrder: 'asc' }, { name: 'asc' }],

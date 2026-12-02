@@ -1,5 +1,5 @@
 // Checkout + orders (requireAuth).
-//   POST /courses/:id/checkout  { method: card|promptpay|btc, currency: usd|thb } -> { url }
+//   POST /courses/:id/checkout  { method: card|promptpay, currency: usd|thb } -> { url }
 //   GET  /orders                   (my orders + receiptUrl: paid, or a bank transfer with a slip sent; not checkouts left unfinished)
 //   GET  /orders/by-session/:sessionId  (polled after the Stripe redirect until PAID)
 //   GET  /orders/:id
@@ -19,7 +19,7 @@ checkoutRouter.post(
   '/courses/:id/checkout',
   ...auth,
   h(async (req, res) => {
-    const input = body(req, z.object({ method: z.enum(['card', 'promptpay', 'btc']).default('card'), currency: z.enum(['usd', 'thb']).default('usd') }));
+    const input = body(req, z.object({ method: z.enum(['card', 'promptpay']).default('card'), currency: z.enum(['usd', 'thb']).default('usd') }));
     res.status(201).json(await startCheckout(req.user!, req.params.id, input.method, input.currency));
   }),
 );
@@ -29,7 +29,7 @@ checkoutRouter.get(
   ...auth,
   h(async (req, res) => {
     // Only real transactions (2026-11-26): opening a checkout and leaving it (Stripe page closed, bank transfer
-    // chosen but no slip sent) is not an order the learner made.
+    // or USDT chosen but no slip sent) is not an order the learner made.
     const rows = await prisma.order.findMany({
       where: { userId: req.user!.id, OR: [{ status: 'PAID' }, { slips: { some: {} } }] },
       orderBy: { createdAt: 'desc' },

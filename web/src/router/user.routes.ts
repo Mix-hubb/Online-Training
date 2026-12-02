@@ -24,6 +24,7 @@ export const userRoutes: RouteRecordRaw[] = [
   { path: '/checkout/return', name: 'checkout-return', component: () => import('@/pages/user/checkout/CheckoutReturnPage.vue'), meta: { auth: true } },
 
   { path: '/checkout/bank-transfer/:orderId', name: 'checkout-bank-transfer', component: () => import('@/pages/user/checkout/BankTransferPage.vue'), meta: { auth: true } },
+  { path: '/checkout/usdt/:orderId', name: 'checkout-usdt', component: () => import('@/pages/user/checkout/BankTransferPage.vue'), meta: { auth: true } },
 
   // Private chat (change request 15.4)
   { path: '/messages/:threadId?', name: 'messages', component: () => import('@/pages/user/messages/MessagesPage.vue'), meta: { auth: true } },

@@ -1,9 +1,11 @@
-// Bank transfer with slip upload (requireAuth). Spec 15.6.
+// Bank transfer and USDT transfer with slip upload (requireAuth). Spec 15.6; USDT added 2026-12-02.
 //   GET  /payments/bank-details                 (LandingSection "bank"; [placeholders] until the owner provides them)
+//   GET  /payments/usdt-wallet                  (network + address, 404 when the admin has not set one)
 //   POST /courses/:id/checkout/bank-transfer    -> Order AWAITING_SLIP (THB), reused if one is open
-//   POST /orders/:id/slip  { file }             (one image <= 5 MB, private storage)
+//   POST /courses/:id/checkout/usdt             -> Order AWAITING_SLIP (USD price = USDT to send), reused if one is open
+//   POST /orders/:id/slip  { file, txHash? }    (one image <= 5 MB, private storage; txHash for USDT only)
 //   GET  /orders/:id/slips                      (own slips + short-lived links)
-//   POST /orders/:id/cancel                     (own bank transfer with no slip under review -> FAILED; pick another method)
+//   POST /orders/:id/cancel                     (own transfer with no slip under review -> FAILED; pick another method)
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
@@ -16,6 +18,7 @@ import { requireAuth, requireLearner } from '../../middleware/auth.js';
 import { storage } from '../../providers/storage/index.js';
 import { loadPurchasable, orderView } from './orders.service.js';
 import { resolveMethod } from './checkout-methods.js';
+import { usdtWallet } from './usdt-wallet.js';
 
 export const bankTransferRouter = Router();
 const auth = [requireAuth, requireLearner];
@@ -66,11 +69,61 @@ bankTransferRouter.post(
   }),
 );
 
+bankTransferRouter.get(
+  '/payments/usdt-wallet',
+  ...auth,
+  h(async (_req, res) => {
+    const w = await usdtWallet();
+    if (!w) throw new AppError('PAYMENT_METHOD_UNAVAILABLE', 404, 'USDT payments are not set up');
+    res.json(w);
+  }),
+);
+
+bankTransferRouter.post(
+  '/courses/:id/checkout/usdt',
+  ...auth,
+  h(async (req, res) => {
+    const user = req.user!;
+    const course = await loadPurchasable(req.params.id, user.id);
+    const wallet = await usdtWallet();
+    const option = resolveMethod(course, 'usdt', 'usd', { usdt: wallet !== null });
+    const open = await prisma.order.findFirst({
+      where: { userId: user.id, courseId: course.id, provider: 'CRYPTO', method: 'usdt', status: 'AWAITING_SLIP' },
+      orderBy: { createdAt: 'desc' },
+    });
+    const order =
+      open ??
+      (await prisma.order.create({
+        data: {
+          userId: user.id,
+          courseId: course.id,
+          amountMinor: option.amountMinor,
+          currency: 'usd',
+          provider: 'CRYPTO',
+          method: 'usdt',
+          status: 'AWAITING_SLIP',
+          payNetwork: wallet!.network,
+          payAddress: wallet!.address,
+          expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+        },
+      }));
+    res.status(open ? 200 : 201).json({ order: orderView(order), wallet });
+  }),
+);
+
+/** Transaction hashes are hex or base58 (letters and digits), sometimes with 0x in front. */
+const txHashInput = z
+  .string()
+  .trim()
+  .max(200)
+  .regex(/^[A-Za-z0-9]*$/, 'Paste only the transaction hash (letters and digits)')
+  .optional();
+
 bankTransferRouter.post(
   '/orders/:id/slip',
   ...auth,
   h(async (req, res) => {
-    const { file } = body(req, z.object({ file: fileInput }));
+    const { file, txHash } = body(req, z.object({ file: fileInput, txHash: txHashInput }));
     const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: { slips: true } });
     if (!order || order.userId !== req.user!.id) throw new AppError('NOT_FOUND', 404);
     if (order.status !== 'AWAITING_SLIP') throw new AppError('VALIDATION_FAILED', 409, 'This order does not need a slip');
@@ -80,8 +133,10 @@ bankTransferRouter.post(
     const img = await optimizeImage(decodeImage(file), 'slip');
     const key = privateKey(`slips/${order.id}`, img.ext);
     await storage.putPrivate(key, img.buffer, img.mime);
-    const slip = await prisma.paymentSlip.create({ data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length } });
-    res.status(201).json({ id: slip.id, status: slip.status, createdAt: slip.createdAt });
+    const slip = await prisma.paymentSlip.create({
+      data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length, txHash: order.method === 'usdt' && txHash ? txHash : null },
+    });
+    res.status(201).json({ id: slip.id, status: slip.status, txHash: slip.txHash, createdAt: slip.createdAt });
   }),
 );
 
@@ -93,7 +148,7 @@ bankTransferRouter.post(
     if (!order || order.userId !== req.user!.id) throw new AppError('NOT_FOUND', 404);
     // Only while nothing is being checked: once a slip waits for review the admin decides.
     const done = await prisma.order.updateMany({
-      where: { id: order.id, provider: 'BANK_TRANSFER', status: 'AWAITING_SLIP', slips: { none: { status: 'PENDING' } } },
+      where: { id: order.id, provider: { in: ['BANK_TRANSFER', 'CRYPTO'] }, status: 'AWAITING_SLIP', slips: { none: { status: 'PENDING' } } },
       data: { status: 'FAILED' },
     });
     if (!done.count) throw new AppError('VALIDATION_FAILED', 409, 'This order can no longer be cancelled');
@@ -113,6 +168,7 @@ bankTransferRouter.get(
           id: s.id,
           status: s.status,
           reason: s.reason,
+          txHash: s.txHash,
           createdAt: s.createdAt,
           reviewedAt: s.reviewedAt,
           url: await storage.signedUrl(s.storageKey, SLIP_URL_TTL),

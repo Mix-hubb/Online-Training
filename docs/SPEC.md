@@ -142,7 +142,7 @@ Dark theme, calm and professional (set up as a custom Vuetify dark theme):
 3. ~~Refund behavior~~ **Decided 2026-11-22:** no refund feature. The customer handles refunds with the payment gateway directly (see 16.1).
 4. **Who uploads videos:** the admin page uploads to the provider (default), or admins paste a video ID after uploading elsewhere.
 5. **Thai tax invoice:** out of scope; ask later if the company needs it.
-6. **Bitcoin provider:** "a separate provider" — which one is not named. Build behind a `CryptoPaymentProvider` interface; confirm the provider before wiring.
+6. **Crypto payment:** decided 2026-12-02: USDT by manual transfer, no provider. The admin sets the network and wallet address in Settings; the learner sends the USD price as the same number of USDT, uploads a screenshot (and the transaction hash), and an admin approves it like a bank slip.
 7. **4K cost:** 4K adds storage and streaming cost. Check the video provider's prices before enabling 4K for every course (default: 4K off per course, admin turns it on).
 8. ~~Who is a revenue-share partner~~ **Decided 2026-11-18:** co-investors (no account, logo on home page + footer) and instructors (linked account, see own earnings). Both use the same ledger.
 9. **Bank-transfer details:** account name/number shown to learners must come from the owner. Use [BANK NAME] / [ACCOUNT NAME] / [ACCOUNT NUMBER] placeholders until then.
@@ -218,14 +218,14 @@ Status 2026-11-18: `prisma validate` passes and `prisma migrate diff` builds the
 ### 15.6 Payments
 - **Card and PromptPay through Stripe.** Each course has a USD price and a separate **THB price** (both stored as minor units). PromptPay is only offered with THB.
 - **Bank transfer:** the learner sees the bank details ([placeholders] until provided), uploads a payment slip; the order is `AWAITING_SLIP`; an admin approves (→ PAID, enrollment, ledger) or rejects (with reason, notification). Slip images use the same private storage + signed links as chat.
-- **Bitcoin:** through a separate provider behind `CryptoPaymentProvider` (open decision 10.6); its webhook marks the order PAID, idempotent like Stripe.
+- **USDT:** manual transfer + slip, reviewed with the bank slips (decision 10.6, 2026-12-02). Offered only while a wallet is set. The order keeps the network and address it showed.
 - Every path to PAID must go through one `markOrderPaid()` that creates the enrollment and the ledger entries exactly once.
 
 ### 15.7 New error codes
 `INSTRUCTOR_LIMIT`, `NOT_ASSIGNED`, `ATTACHMENT_TOO_LARGE`, `TOO_MANY_ATTACHMENTS`, `UNSUPPORTED_FILE_TYPE`, `PAYMENT_METHOD_UNAVAILABLE`, `SLIP_ALREADY_REVIEWED`.
 
 ### 15.8 New tests (add to section 14)
-Ledger percent snapshot, payout covers only unpaid entries, max 2 instructors, instructor scope (cannot edit details or lessons, cannot see other courses), chat privacy (learner sees only own threads), attachment limits, no video upscaling, PromptPay only with THB, slip approve/reject runs once, `markOrderPaid` idempotent across Stripe/slip/Bitcoin.
+Ledger percent snapshot, payout covers only unpaid entries, max 2 instructors, instructor scope (cannot edit details or lessons, cannot see other courses), chat privacy (learner sees only own threads), attachment limits, no video upscaling, PromptPay only with THB, slip approve/reject runs once, `markOrderPaid` idempotent across Stripe and slips.
 
 ### 15.9 Partner role and portal (2026-11-18)
 - New role **`PARTNER`** (schema: `Role.PARTNER`, `User.mustChangePassword`). Linked to its `Partner` record by `Partner.userId`.

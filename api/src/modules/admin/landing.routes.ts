@@ -17,6 +17,7 @@ import { AppError } from '../../lib/errors.js';
 import { body } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { MAX_PINNED_INSTRUCTORS } from '../landing/landing.service.js';
+import { SETTINGS_KEYS } from '../payments/usdt-wallet.js';
 
 export const landingAdminRouter = Router();
 
@@ -92,7 +93,7 @@ landingAdminRouter.get(
 
 landingAdminRouter.get(
   '/landing',
-  h(async (_req, res) => res.json(await prisma.landingSection.findMany({ where: { key: { not: 'bank' } }, orderBy: { order: 'asc' } }))),
+  h(async (_req, res) => res.json(await prisma.landingSection.findMany({ where: { key: { notIn: SETTINGS_KEYS } }, orderBy: { order: 'asc' } }))),
 );
 
 landingAdminRouter.put(
@@ -103,7 +104,7 @@ landingAdminRouter.put(
       z.object({
         sections: z.array(
           z.object({
-            key: z.string().regex(/^[a-z0-9_-]{1,40}$/).refine((k) => k !== 'bank', 'Use the bank settings page'),
+            key: z.string().regex(/^[a-z0-9_-]{1,40}$/).refine((k) => !SETTINGS_KEYS.includes(k), 'Use the Settings page'),
             content: z.record(z.unknown()),
             isVisible: z.boolean().default(true),
             order: z.number().int().default(0),
@@ -130,6 +131,6 @@ landingAdminRouter.put(
       ),
     );
     await writeAudit(req.user!.id, 'landing.update', 'LandingSection', null, { keys: sections.map((s) => s.key) });
-    res.json(await prisma.landingSection.findMany({ where: { key: { not: 'bank' } }, orderBy: { order: 'asc' } }));
+    res.json(await prisma.landingSection.findMany({ where: { key: { notIn: SETTINGS_KEYS } }, orderBy: { order: 'asc' } }));
   }),
 );

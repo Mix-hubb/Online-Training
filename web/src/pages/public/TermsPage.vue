@@ -36,7 +36,7 @@ const sections: LegalSection[] = [
     title: 'Prices and payment',
     items: [
       'Prices are shown in US dollars, and in Thai baht where offered, before you pay.',
-      'Card and PromptPay payments are handled by Stripe. Bank transfer payments are checked by our team after you upload the transfer slip. [Bitcoin: add details once the provider is chosen.]',
+      'Card and PromptPay payments are handled by Stripe. Bank transfer and USDT payments are checked by our team after you upload the transfer slip. USDT must be sent on the network shown at checkout; USDT sent on another network or to another address cannot be recovered, and network and exchange fees are paid by the sender.',
       'We do not see or store your full card number.',
       'Receipts are provided by the payment provider. Thai tax invoices are [not provided at this time / available on request].',
     ],

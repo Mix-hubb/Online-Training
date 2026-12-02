@@ -1,6 +1,6 @@
 // Express app wiring. Order matters:
 //  1. trust proxy (Railway), security headers (helmet), gzip, CORS with credentials, cookie-parser
-//  2. Stripe + crypto webhooks with express.raw()  <-- MUST be before express.json()
+//  2. Stripe webhook with express.raw()  <-- MUST be before express.json()
 //  3. express.json(): 25 MB only on the routes that take images as base64, 1 MB everywhere else
 //  4. public + user routes, /instructor (requireInstructor + assignment), /admin (requireAuth + requireAdmin)
 //  5. 404 + error handler (stable error codes)
@@ -23,7 +23,6 @@ import { checkoutRouter } from './modules/payments/checkout.routes.js';
 import { certificatesRouter } from './modules/certificates/certificates.routes.js';
 import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { adminRouter } from './modules/admin/index.js';
-import { cryptoWebhookRouter } from './modules/payments/crypto-webhook.routes.js';
 import { bankTransferRouter } from './modules/payments/bank-transfer.routes.js';
 import { chatRouter } from './modules/chat/chat.routes.js';
 import { instructorRouter } from './modules/instructor/index.js';
@@ -59,7 +58,6 @@ export function createApp() {
 
   // Raw body for Stripe signature verification.
   app.use('/stripe/webhook', express.raw({ type: 'application/json' }), stripeWebhookRouter);
-  app.use('/crypto/webhook', express.raw({ type: '*/*' }), cryptoWebhookRouter);
 
   // Dev video provider: accept and discard the upload body (Bunny uses TUS on its own host).
   if (!config.bunnyStreamEnabled) {

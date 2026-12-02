@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // Course detail (spec 6.2): hero, intro video, outcomes, lessons, final test info, purchase card with states:
-//   free -> Enrol; enrolled -> Continue; paid -> payment methods; pending bank slip -> continue transfer;
+//   free -> Enrol; enrolled -> Continue; paid -> payment methods; pending bank / USDT slip -> continue transfer;
 //   logged out -> Log in to enrol; partner -> no purchase.
 import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -13,7 +13,7 @@ import * as payments from '@/api/payments';
 import { ApiError, errorMessage } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import type { CourseDetail, Currency, PayMethod } from '@/types';
-import { duration, levelLabel, money, plural, priceLabel } from '@/utils/format';
+import { duration, levelLabel, money, plural, priceLabel, transferPath } from '@/utils/format';
 import CourseCover from '@/components/course/CourseCover.vue';
 import CourseReviews from '@/components/review/CourseReviews.vue';
 import StarRating from '@/components/review/StarRating.vue';
@@ -43,6 +43,7 @@ onMounted(load);
 
 const enrolled = computed(() => !!course.value?.viewer?.enrolled);
 const pending = computed(() => course.value?.viewer?.pendingOrder ?? null);
+const pendingName = computed(() => (pending.value?.method === 'usdt' ? 'USDT transfer' : 'bank transfer'));
 const isPartner = computed(() => auth.user?.role === 'PARTNER');
 const continueTo = computed(() => {
   const c = course.value!;
@@ -74,7 +75,10 @@ async function buy() {
   try {
     if (m === 'bank') {
       const r = await payments.startBankTransfer(course.value!.id);
-      await router.push(`/checkout/bank-transfer/${r.order.id}`);
+      await router.push(transferPath(r.order));
+    } else if (m === 'usdt') {
+      const r = await payments.startUsdt(course.value!.id);
+      await router.push(transferPath(r.order));
     } else {
       const r = await payments.checkout(course.value!.id, m, cur);
       window.location.href = r.url;
@@ -87,7 +91,7 @@ async function buy() {
   }
 }
 
-/** Drop the unpaid bank transfer and show the payment methods again. */
+/** Drop the unpaid bank or USDT transfer and show the payment methods again. */
 async function cancelTransfer() {
   if (!pending.value) return;
   busy.value = true;
@@ -219,11 +223,11 @@ async function playIntro() {
         <template v-else-if="pending && pending.status === 'AWAITING_SLIP'">
           <template v-if="pending.underReview">
             <div class="callout">We are checking your transfer slip. The course opens as soon as it is approved.</div>
-            <v-btn color="primary" block size="large" :to="`/checkout/bank-transfer/${pending.id}`">View bank transfer</v-btn>
+            <v-btn color="primary" block size="large" :to="transferPath(pending)">View {{ pendingName }}</v-btn>
           </template>
           <template v-else>
-            <div class="callout">You chose bank transfer. Transfer the amount and upload your slip, or pick another way to pay.</div>
-            <v-btn color="primary" block size="large" :to="`/checkout/bank-transfer/${pending.id}`">Continue bank transfer</v-btn>
+            <div class="callout">You chose {{ pendingName }}. Transfer the amount and upload your slip, or pick another way to pay.</div>
+            <v-btn color="primary" block size="large" :to="transferPath(pending)">Continue {{ pendingName }}</v-btn>
             <v-btn variant="text" block :loading="busy" @click="cancelTransfer">Choose another payment method</v-btn>
           </template>
         </template>

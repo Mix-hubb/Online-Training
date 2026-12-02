@@ -7,7 +7,7 @@ import StatusPill from '@/components/common/StatusPill.vue';
 import * as ordersApi from '@/api/orders';
 import { useOrderPolling } from '@/composables/useOrderPolling';
 import type { Order } from '@/types';
-import { date, methodLabel, money } from '@/utils/format';
+import { date, methodLabel, payAmount, transferPath } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
@@ -77,11 +77,11 @@ function dismiss() {
               <router-link v-if="o.course" :to="`/courses/${o.course.slug}`" class="course">{{ o.course.title }}</router-link>
             </td>
             <td class="text-no-wrap text-2">{{ o.method ? methodLabel[o.method] ?? o.method : o.provider === 'BANK_TRANSFER' ? 'Bank transfer' : '—' }}</td>
-            <td class="text-no-wrap">{{ money(o.amountMinor, o.currency) }}</td>
+            <td class="text-no-wrap">{{ payAmount(o) }}</td>
             <td><StatusPill :label="statusInfo[o.status].label" :tone="statusInfo[o.status].tone" /></td>
             <td class="text-no-wrap">
               <a v-if="o.receiptUrl" :href="o.receiptUrl" target="_blank" rel="noopener" class="link">View receipt</a>
-              <router-link v-else-if="o.status === 'AWAITING_SLIP'" :to="`/checkout/bank-transfer/${o.id}`" class="link">Upload slip</router-link>
+              <router-link v-else-if="o.status === 'AWAITING_SLIP'" :to="transferPath(o)" class="link">Upload slip</router-link>
               <span v-else class="text-muted">{{ o.status === 'PENDING' ? 'Not ready yet' : 'Not available' }}</span>
             </td>
           </tr>

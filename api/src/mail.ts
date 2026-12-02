@@ -146,7 +146,7 @@ export function passwordChangedMail(to: string): MailInput {
 
 // Payment, enrolment, certificate and payout mails (2026-12-02). Each one matches an in-app notification.
 
-const METHOD: Record<string, string> = { card: 'Card', promptpay: 'PromptPay', bank: 'Bank transfer', btc: 'Bitcoin' };
+const METHOD: Record<string, string> = { card: 'Card', promptpay: 'PromptPay', bank: 'Bank transfer', usdt: 'USDT transfer' };
 const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const textRows = (rows: [string, string][]) => rows.map(([k, v]) => `${k}: ${v}`).join('\n');
 
@@ -162,9 +162,9 @@ export interface ReceiptInfo {
   receiptUrl: string | null;
 }
 
-/** Receipt + "you are enrolled", for every paid order (card, PromptPay, approved bank slip, Bitcoin). */
+/** Receipt + "you are enrolled", for every paid order (card, PromptPay, approved bank or USDT slip). */
 export function receiptMail(to: string, r: ReceiptInfo): MailInput {
-  const bank = r.method === 'bank';
+  const bank = r.method === 'bank' || r.method === 'usdt'; // checked by our team from a slip
   const rows: [string, string][] = [
     ['Course', r.course],
     ['Amount paid', r.amount],
@@ -189,7 +189,7 @@ export function receiptMail(to: string, r: ReceiptInfo): MailInput {
   };
 }
 
-/** Bank transfer slip not accepted: the reason and a link to send a new slip. */
+/** Bank or USDT transfer slip not accepted: the reason and a link to send a new slip. */
 export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string }): MailInput {
   const rows: [string, string][] = [
     ['Course', r.course],

@@ -383,8 +383,11 @@ model Order {
   amountMinor           Int
   currency              String
   provider              PayProvider @default(STRIPE)
-  method                String? // card | promptpay | bank | btc
-  providerRef           String?     @unique // crypto invoice id, etc.
+  method                String? // card | promptpay | bank | usdt
+  providerRef           String?     @unique // provider reference, when a provider gives one
+  // USDT transfer: the network and wallet address shown to the learner when the order was made (the admin may change them later).
+  payNetwork            String?
+  payAddress            String?
   expiresAt             DateTime?
   stripeSessionId       String?     @unique
   stripePaymentIntentId String?
@@ -580,6 +583,7 @@ model PaymentSlip {
   sizeBytes  Int
   status     SlipStatus @default(PENDING)
   reason     String? // rejection reason
+  txHash     String? // USDT transfer: transaction hash the learner gave, for the admin to look up
   reviewedBy String?
   reviewedAt DateTime?
   createdAt  DateTime   @default(now())

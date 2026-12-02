@@ -5,7 +5,7 @@
 //   (for example to POST /admin/users/:id/ban, which needs no body). Browsers always send Origin on such
 //   requests, so a state-changing request whose Origin (or Referer) is not the web app is refused.
 //   Requests with neither header do not come from a web page (curl, server-to-server, tests) and carry no
-//   victim's cookie, so they pass. Webhooks are called by Stripe / Bunny / the crypto provider and are skipped.
+//   victim's cookie, so they pass. Webhooks are called by Stripe / Bunny and are skipped.
 //
 // throttle: per-user (or per-IP when signed out) limits on the write routes that are cheap to abuse:
 //   sending chat messages, starting a checkout or uploading a slip, and admin image uploads.
@@ -17,7 +17,7 @@ import { hit } from '../lib/rate-limit.js';
 import { SESSION_COOKIE } from './auth.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
-const WEBHOOKS = /^\/(stripe\/webhook|crypto\/webhook|bunny\/webhook)(\/|$)/;
+const WEBHOOKS = /^\/(stripe\/webhook|bunny\/webhook)(\/|$)/;
 const WEB_ORIGIN = new URL(config.WEB_URL).origin;
 
 function originOf(v: string | undefined): string | null {
@@ -39,7 +39,7 @@ export function sameOrigin(req: Request, _res: Response, next: NextFunction) {
 const MIN = 60 * 1000;
 const RULES: { name: string; path: RegExp; limit: number; windowMs: number }[] = [
   { name: 'chat', path: /^\/(me\/threads\/support|courses\/[^/]+\/threads|threads\/[^/]+\/messages)$/, limit: 20, windowMs: MIN },
-  { name: 'checkout', path: /^\/(courses\/[^/]+\/checkout(\/bank-transfer)?|orders\/[^/]+\/slip)$/, limit: 10, windowMs: 10 * MIN },
+  { name: 'checkout', path: /^\/(courses\/[^/]+\/checkout(\/bank-transfer|\/usdt)?|orders\/[^/]+\/slip)$/, limit: 10, windowMs: 10 * MIN },
   { name: 'upload', path: /^\/(admin\/(uploads|partners\/[^/]+\/logo)|instructor\/(uploads|profile\/documents)|auth\/register-instructor)$/, limit: 60, windowMs: 10 * MIN },
 ];
 

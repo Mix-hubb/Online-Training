@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// Bank slip review: approve (marks the order paid, enrols, creates ledger entries) or reject with a reason.
+// Bank and USDT slip review: approve (marks the order paid, enrols, creates ledger entries) or reject with a reason.
 import { computed, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as api from '@/api/admin/paymentReview';
 import { errorMessage } from '@/api/client';
-import { dateTime, money } from '@/utils/format';
+import { dateTime, methodLabel, payAmount } from '@/utils/format';
 
 const status = ref<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
 const rows = ref<api.SlipRow[] | null>(null);
@@ -47,7 +47,7 @@ async function run(fn: () => Promise<unknown>) {
 
 <template>
   <div class="admin-page d-flex flex-column ga-6">
-    <AdminPageHeader title="Bank transfer slips" subtitle="Check each slip against the bank statement. Approving opens the course for the learner." />
+    <AdminPageHeader title="Payment slips" subtitle="Check each bank slip against the bank statement, and each USDT transfer in the wallet or a block explorer. Approving opens the course for the learner." />
     <div class="chipbar" role="group" aria-label="Status">
       <button v-for="o in tabs" :key="o.v" type="button" :aria-pressed="status === o.v" @click="status = o.v">{{ o.t }}</button>
     </div>
@@ -58,8 +58,8 @@ async function run(fn: () => Promise<unknown>) {
       <ul class="slist panel">
         <li v-for="s in rows" :key="s.slipId">
           <button type="button" class="srow" :class="{ on: cur?.slipId === s.slipId }" :aria-current="cur?.slipId === s.slipId ? 'true' : undefined" @click="selId = s.slipId">
-            <span class="d-flex justify-space-between ga-2 font-weight-bold text-body-2"><span>{{ s.order.user.name }}</span><span>{{ money(s.order.amountMinor, s.order.currency) }}</span></span>
-            <span class="text-body-2 text-muted">{{ s.order.id.slice(-8).toUpperCase() }} · {{ dateTime(s.createdAt) }}</span>
+            <span class="d-flex justify-space-between ga-2 font-weight-bold text-body-2"><span>{{ s.order.user.name }}</span><span>{{ payAmount(s.order) }}</span></span>
+            <span class="text-body-2 text-muted">{{ s.order.id.slice(-8).toUpperCase() }} · {{ methodLabel[s.order.method ?? 'bank'] ?? 'Bank transfer' }} · {{ dateTime(s.createdAt) }}</span>
             <StatusPill class="align-self-start" :label="statusLabel[s.status]" :tone="s.status === 'APPROVED' ? 'success' : s.status === 'REJECTED' ? 'danger' : 'warning'" />
           </button>
         </li>
@@ -76,7 +76,15 @@ async function run(fn: () => Promise<unknown>) {
             <dt>Course</dt>
             <dd>{{ cur.order.course.title }}</dd>
             <dt>Expected amount</dt>
-            <dd class="font-weight-bold">{{ money(cur.order.amountMinor, cur.order.currency) }}</dd>
+            <dd class="font-weight-bold">{{ payAmount(cur.order) }}</dd>
+            <template v-if="cur.order.method === 'usdt'">
+              <dt>Network</dt>
+              <dd>{{ cur.order.payNetwork }}</dd>
+              <dt>Sent to</dt>
+              <dd class="mono addr">{{ cur.order.payAddress }}</dd>
+              <dt>Transaction hash</dt>
+              <dd class="mono addr">{{ cur.txHash || 'Not given' }}</dd>
+            </template>
             <dt>Uploaded</dt>
             <dd>{{ dateTime(cur.createdAt) }}</dd>
           </dl>
@@ -101,6 +109,9 @@ async function run(fn: () => Promise<unknown>) {
 </template>
 
 <style scoped>
+.addr {
+  word-break: break-all;
+}
 .cols {
   display: flex;
   flex-wrap: wrap;

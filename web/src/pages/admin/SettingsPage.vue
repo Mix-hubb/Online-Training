@@ -4,12 +4,51 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
 import * as api from '@/api/admin/settings';
 import { errorMessage } from '@/api/client';
+import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 const b = ref({ bankName: '', accountName: '', accountNumber: '', note: '' });
 const placeholder = ref(false);
 const busy = ref(false);
 const ok = ref(false);
 const err = ref('');
+// USDT wallet (2026-12-02). Not set: learners cannot pick USDT.
+const u = ref({ network: '', address: '', note: '' });
+const networks = ref<string[]>([]);
+const usdtOn = ref(false);
+const uBusy = ref(false);
+const uErr = ref('');
+const askRemove = ref(false);
+function showUsdt(d: api.UsdtSettings) {
+  networks.value = d.networks;
+  usdtOn.value = !!d.wallet;
+  u.value = d.wallet ? { network: d.wallet.network, address: d.wallet.address, note: d.wallet.note ?? '' } : { network: '', address: '', note: '' };
+}
+async function saveUsdt() {
+  uErr.value = '';
+  if (!u.value.network || !u.value.address.trim()) return void (uErr.value = 'Choose the network and paste the wallet address.');
+  uBusy.value = true;
+  try {
+    showUsdt(await api.saveUsdtWallet({ network: u.value.network, address: u.value.address.trim(), note: u.value.note.trim() || undefined }));
+    ok.value = true;
+  } catch (e) {
+    uErr.value = errorMessage(e);
+  } finally {
+    uBusy.value = false;
+  }
+}
+async function removeUsdt() {
+  uBusy.value = true;
+  uErr.value = '';
+  try {
+    showUsdt(await api.removeUsdtWallet());
+    askRemove.value = false;
+  } catch (e) {
+    uErr.value = errorMessage(e);
+  } finally {
+    uBusy.value = false;
+  }
+}
 onMounted(async () => {
+  void api.usdtWallet().then(showUsdt).catch((e) => (uErr.value = errorMessage(e)));
   const d = await api.bankDetails();
   placeholder.value = d.placeholder;
   b.value = d.placeholder ? { bankName: '', accountName: '', accountNumber: '', note: '' } : { bankName: d.bankName, accountName: d.accountName, accountNumber: d.accountNumber, note: d.note ?? '' };
@@ -31,7 +70,7 @@ async function save() {
 </script>
 <template>
   <div class="admin-page d-flex flex-column ga-6">
-    <AdminPageHeader title="Settings" subtitle="Your own account, and the bank details shown to learners who pay by bank transfer." />
+    <AdminPageHeader title="Settings" subtitle="Your own account, and where learners send money when they pay by bank transfer or USDT." />
     <section id="account" class="panel pa-6 d-flex flex-column ga-4" style="max-width: 680px" aria-labelledby="acc-h">
       <div>
         <h2 id="acc-h" class="h2">My account</h2>
@@ -54,10 +93,32 @@ async function save() {
         <v-btn color="primary" :loading="busy" @click="save">Save</v-btn>
       </div>
     </section>
+    <section class="panel pa-6 d-flex flex-column ga-1" style="max-width: 680px" aria-labelledby="usdt-h">
+      <h2 id="usdt-h" class="h2">USDT wallet</h2>
+      <p class="text-body-2 text-muted mb-4">
+        Learners who choose USDT send the course's US dollar price as the same number of USDT to this address, then upload a screenshot. You check it on
+        <strong>Payment slips</strong>. Leave it empty to not offer USDT.
+      </p>
+      <v-alert v-if="!usdtOn" type="info" variant="tonal" density="compact" class="mb-4">Not set. Learners do not see USDT at checkout.</v-alert>
+      <v-alert v-if="uErr" type="error" variant="tonal" density="compact" class="mb-4">{{ uErr }}</v-alert>
+      <v-select v-model="u.network" :items="networks" label="Network" class="mb-2" hint="Learners must send on this network. Check it matches your wallet." persistent-hint />
+      <v-text-field v-model="u.address" label="Wallet address" class="mb-2 mono" spellcheck="false" autocomplete="off" :maxlength="120" />
+      <v-textarea v-model="u.note" label="Instructions for learners (optional)" rows="2" auto-grow variant="outlined" :maxlength="500" />
+      <div class="d-flex flex-wrap align-center justify-space-between ga-3">
+        <span class="text-caption text-muted">Check the address twice. Money sent to a wrong address cannot be recovered. Orders keep the address they were shown.</span>
+        <div class="d-flex ga-2">
+          <v-btn v-if="usdtOn" variant="text" color="error" :disabled="uBusy" @click="askRemove = true">Stop offering USDT</v-btn>
+          <v-btn color="primary" :loading="uBusy" @click="saveUsdt">Save</v-btn>
+        </div>
+      </div>
+    </section>
     <section class="panel pa-6" style="max-width: 680px">
       <h2 class="h2 mb-1">Payment and video services</h2>
-      <p class="text-body-2 text-muted mb-0">Stripe, Bunny Stream/Storage, Resend and Google sign-in are set with environment variables on the server, not here. Bitcoin is not connected yet.</p>
+      <p class="text-body-2 text-muted mb-0">Stripe, Bunny Stream/Storage, Resend and Google sign-in are set with environment variables on the server, not here.</p>
     </section>
+    <ConfirmDialog v-model="askRemove" title="Stop offering USDT?" confirm-label="Stop offering" :loading="uBusy" @confirm="removeUsdt">
+      Learners will no longer see USDT at checkout. Orders already started keep their address, and their slips can still be checked.
+    </ConfirmDialog>
     <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>

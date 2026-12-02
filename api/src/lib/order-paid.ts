@@ -1,4 +1,4 @@
-// markOrderPaid(): the ONE path to PAID (Stripe card/PromptPay, bank slip, Bitcoin, dev fake). Spec 15.6.
+// markOrderPaid(): the ONE path to PAID (Stripe card/PromptPay, bank or USDT slip, dev fake). Spec 15.6.
 // In one transaction: order -> PAID (only from PENDING / AWAITING_SLIP / FAILED), Enrollment, ledger entries, notification.
 // The receipt mail goes out after the commit; a caller passing its own transaction starts it with transactionWithMail.
 // Idempotent: a second call finds the order already PAID and does nothing.
@@ -7,7 +7,7 @@ import { config } from '../config.js';
 import { receiptMail } from '../mail.js';
 import { AppError } from './errors.js';
 import { notify } from './notify.js';
-import { formatMoney } from './money.js';
+import { transferAmount } from '../modules/payments/usdt-wallet.js';
 import { mailAddressOf, mailAfterCommit, transactionWithMail } from './mail-outbox.js';
 import { ensureEnrollment } from '../modules/learning/enrollment.service.js';
 import { onOrderPaid } from '../modules/revenue/ledger.service.js';
@@ -43,7 +43,7 @@ export async function markOrderPaid(orderId: string, info: PaidInfo = {}, outer?
         tx,
         receiptMail(to, {
           course: order.course.title,
-          amount: formatMoney(order.amountMinor, order.currency),
+          amount: transferAmount(order),
           method: order.method,
           orderId: order.id,
           paidAt: order.paidAt ?? new Date(),

@@ -93,7 +93,7 @@ function goPage(n: number) {
   document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 const steps = [
-  { icon: 'mdi-magnify', title: 'Pick a course', text: 'Free or paid. Pay once by card, PromptPay, bank transfer or Bitcoin.' },
+  { icon: 'mdi-magnify', title: 'Pick a course', text: 'Free or paid. Pay once by card, PromptPay, bank transfer or USDT.' },
   { icon: 'mdi-play-circle-outline', title: 'Watch the lessons', text: 'Short video lessons in order. Each one opens after you watch the one before.' },
   { icon: 'mdi-certificate-outline', title: 'Pass the test', text: 'Finish with a final test and get a certificate anyone can verify online.' },
 ];

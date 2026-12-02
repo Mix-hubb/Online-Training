@@ -57,7 +57,15 @@ export const learningStatusLabel: Record<LearningStatus, string> = {
   COMPLETED: 'Completed',
 };
 
-export const methodLabel: Record<string, string> = { card: 'Card', promptpay: 'PromptPay', bank: 'Bank transfer', btc: 'Bitcoin' };
+export const methodLabel: Record<string, string> = { card: 'Card', promptpay: 'PromptPay', bank: 'Bank transfer', usdt: 'USDT' };
+
+/** What the learner pays: "29.00 USDT" for a USDT transfer (the USD price in cents is the number of USDT), else money(). */
+export function payAmount(o: { amountMinor: number; currency: string; method?: string | null }): string {
+  return o.method === 'usdt' ? `${(o.amountMinor / 100).toFixed(2)} USDT` : money(o.amountMinor, o.currency);
+}
+
+/** Page where the learner sees the transfer details and sends the slip (bank or USDT). */
+export const transferPath = (o: { id: string; method?: string | null }) => (o.method === 'usdt' ? `/checkout/usdt/${o.id}` : `/checkout/bank-transfer/${o.id}`);
 
 export function priceLabel(c: { isFree: boolean; priceMinor: number; priceThbMinor: number | null }): string {
   if (c.isFree) return 'Free';

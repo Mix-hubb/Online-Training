@@ -1,8 +1,8 @@
 <script setup lang="ts">
-// Payment method list (spec 15.1): card (USD/THB), PromptPay (THB), bank transfer (THB), Bitcoin (shown as unavailable).
+// Payment method list (spec 15.1): card (USD/THB), PromptPay (THB), bank transfer (THB), USDT transfer (when the admin set a wallet).
 import { computed } from 'vue';
 import type { MethodOption } from '@/types';
-import { methodLabel, money } from '@/utils/format';
+import { methodLabel, payAmount } from '@/utils/format';
 
 const props = defineProps<{ options: MethodOption[] }>();
 const model = defineModel<string | null>({ default: null });
@@ -10,9 +10,9 @@ const hint: Record<string, string> = {
   card: 'Visa, Mastercard and others via Stripe',
   promptpay: 'Scan a QR code with a Thai banking app',
   bank: 'Transfer, then upload your slip for review',
+  usdt: 'Send USDT from your wallet, then upload your slip for review',
 };
 const items = computed(() => props.options.map((o) => ({ ...o, key: `${o.method}:${o.currency}` })));
-const hasBtc = computed(() => props.options.some((o) => o.method === 'btc'));
 </script>
 
 <template>
@@ -29,18 +29,11 @@ const hasBtc = computed(() => props.options.some((o) => o.method === 'btc'));
     >
       <span class="dot" aria-hidden="true" />
       <span class="flex-grow-1 d-flex flex-column" style="min-width: 0">
-        <span class="label">{{ methodLabel[o.method] }} <span class="text-muted font-weight-regular">· {{ o.currency.toUpperCase() }}</span></span>
+        <span class="label">{{ methodLabel[o.method] }} <span v-if="o.method !== 'usdt'" class="text-muted font-weight-regular">· {{ o.currency.toUpperCase() }}</span></span>
         <span class="note">{{ hint[o.method] }}</span>
       </span>
-      <span class="amount">{{ money(o.amountMinor, o.currency) }}</span>
+      <span class="amount">{{ payAmount(o) }}</span>
     </button>
-    <div v-if="!hasBtc" class="method disabled" aria-disabled="true">
-      <span class="dot" aria-hidden="true" />
-      <span class="flex-grow-1 d-flex flex-column">
-        <span class="label text-muted">Bitcoin</span>
-        <span class="note">Not available yet</span>
-      </span>
-    </div>
   </div>
 </template>
 
