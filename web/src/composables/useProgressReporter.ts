@@ -3,7 +3,7 @@
 import { onBeforeUnmount, ref, type Ref } from 'vue';
 import * as learningApi from '@/api/learning';
 
-export function useProgressReporter(video: Ref<HTMLVideoElement | null>, onUpdate: (r: { watchedSec: number; completed: boolean }) => void) {
+export function useProgressReporter(video: Ref<HTMLVideoElement | null>, onUpdate: (r: { watchedSec: number; completed: boolean }, lessonId: string) => void) {
   let lessonId: string | null = null;
   let watched = 0;
   let lastTime = 0;
@@ -24,13 +24,14 @@ export function useProgressReporter(video: Ref<HTMLVideoElement | null>, onUpdat
   async function flush() {
     const el = video.value;
     if (!lessonId || !el || sending.value) return;
+    const id = lessonId;
     const delta = Math.floor(watched);
     if (delta <= 0 && el.paused) return;
     watched -= delta;
     sending.value = true;
     try {
-      const r = await learningApi.progress(lessonId, Math.floor(el.currentTime), delta);
-      onUpdate(r);
+      const r = await learningApi.progress(id, Math.floor(el.currentTime), delta);
+      onUpdate(r, id);
     } catch {
       /* keep going; next report retries */
     } finally {

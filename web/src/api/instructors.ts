@@ -43,7 +43,7 @@ export const addToTeam = (courseId: string, email: string) => post<TeamMember[]>
 export const removeFromTeam = (courseId: string, userId: string) => del<TeamMember[]>(`/instructor/courses/${courseId}/team/${userId}`);
 
 // Public directory (no sign-in)
-export const list = (q: { q?: string; page?: number } = {}) => getPublic<Paged<InstructorCard>>('/instructors', q);
+export const list = (q: { q?: string; page?: number; pageSize?: number } = {}) => getPublic<Paged<InstructorCard>>('/instructors', q);
 /** fresh: the instructor viewing their own page sees edits at once instead of the CDN copy (up to a few minutes old). */
 export const getOne = (id: string, fresh = false) => getPublic<PublicInstructor>(`/instructors/${id}`, undefined, fresh);
 

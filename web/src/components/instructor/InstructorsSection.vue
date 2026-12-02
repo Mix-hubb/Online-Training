@@ -7,6 +7,7 @@ import * as api from '@/api/instructors';
 import type { InstructorCard, Paged } from '@/types';
 import { initials, plural } from '@/utils/format';
 
+const PAGE_SIZE = 8; // two rows of four on a wide screen, so the home page stays short
 const q = ref('');
 const page = ref(1);
 const data = ref<Paged<InstructorCard> | null>(null);
@@ -14,7 +15,7 @@ const failed = ref(false);
 async function load() {
   failed.value = false;
   try {
-    data.value = await api.list({ q: q.value.trim() || undefined, page: page.value });
+    data.value = await api.list({ q: q.value.trim() || undefined, page: page.value, pageSize: PAGE_SIZE });
   } catch {
     failed.value = true;
   }
@@ -46,7 +47,7 @@ watch(page, async () => {
     </header>
 
     <div v-if="!data && !failed" class="grid">
-      <v-skeleton-loader v-for="i in 6" :key="i" type="list-item-avatar-two-line, paragraph" color="surface" class="panel" />
+      <v-skeleton-loader v-for="i in PAGE_SIZE" :key="i" type="list-item-avatar-two-line, paragraph" color="surface" class="panel" />
     </div>
     <EmptyState v-else-if="failed" icon="mdi-cloud-alert-outline" title="Instructors could not be loaded" text="Check your connection and try again." action-label="Try again" @action="load" />
     <EmptyState

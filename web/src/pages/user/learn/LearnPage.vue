@@ -20,7 +20,7 @@ const currentId = ref<string | null>(null);
 const video = ref<HTMLVideoElement | null>(null);
 const videoMsg = ref<string | null>(null);
 const unlockedToast = ref('');
-const { load: loadHls, levels, current, setQuality, error: hlsError } = useHls(video);
+const { load: loadHls, destroy: stopHls, levels, current, setQuality, error: hlsError } = useHls(video);
 
 const lesson = computed<LearnLesson | null>(() => data.value?.lessons.find((l) => l.id === currentId.value) ?? null);
 const index = computed(() => (data.value && lesson.value ? data.value.lessons.indexOf(lesson.value) : -1));
@@ -34,14 +34,15 @@ const watchedPct = computed(() => {
 });
 const percent = computed(() => (data.value?.lessons.length ? Math.round((done.value / data.value.lessons.length) * 100) : 0));
 
-const reporter = useProgressReporter(video, async (r) => {
-  const l = lesson.value;
+const reporter = useProgressReporter(video, async (r, id) => {
+  const l = data.value?.lessons.find((x) => x.id === id); // the reply may arrive after the learner changed lesson
   if (!l) return;
   const wasDone = l.completed;
   l.watchedSec = r.watchedSec;
   l.completed = r.completed;
   if (!wasDone && r.completed) {
     await refresh();
+    if (id !== currentId.value) return;
     unlockedToast.value = next.value ? `Lesson complete. "${next.value.title}" is now open.` : data.value?.quiz?.unlocked ? 'All lessons complete. The final test is open.' : 'Lesson complete.';
   }
 });
@@ -58,16 +59,21 @@ async function open(id: string, autoplay = false) {
   void router.replace({ query: { lesson: id } });
   videoMsg.value = null;
   if (l.videoStatus !== 'READY') {
+    // The player is hidden now: save the last lesson's progress and stop it, or its sound would keep playing.
+    video.value?.pause();
+    void reporter.flush();
+    stopHls();
     videoMsg.value = l.videoStatus === 'FAILED' ? 'This video could not be processed. Please contact support.' : 'This video is still processing. Please check back soon.';
     return;
   }
   try {
     const p = await learningApi.play(id);
+    if (currentId.value !== id) return;
     await nextTick();
     void loadHls(p.url, p.resumeAt, p.qualities, autoplay);
     if (!data.value?.preview && !data.value?.freePreview) reporter.attach(id);
   } catch {
-    videoMsg.value = 'The video could not be loaded.';
+    if (currentId.value === id) videoMsg.value = 'The video could not be loaded.';
   }
 }
 
@@ -108,7 +114,8 @@ onMounted(async () => {
       <section class="main-col" aria-label="Lesson player">
         <div class="player-box">
           <div class="player">
-            <video v-show="!videoMsg && !hlsError" ref="video" controls playsinline controlslist="nodownload" class="w-100 d-block" @contextmenu.prevent />
+            <!-- No d-block here: Vuetify makes it !important, which beats v-show. -->
+            <video v-show="!videoMsg && !hlsError" ref="video" controls playsinline controlslist="nodownload" class="w-100" @contextmenu.prevent />
             <div v-if="videoMsg || hlsError" class="msg d-flex flex-column align-center justify-center text-center pa-6">
               <v-icon icon="mdi-video-off-outline" size="40" class="mb-3" />
               <div class="text-body-1">{{ videoMsg ?? hlsError }}</div>
@@ -246,6 +253,7 @@ onMounted(async () => {
   justify-content: center;
 }
 .player video {
+  display: block;
   max-height: 100%;
   height: 100%;
 }
