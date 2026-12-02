@@ -6,6 +6,7 @@ import { AppError } from '../../lib/errors.js';
 import { completedLessonIds } from '../learning/progress.service.js';
 import { quizUnlocked } from '../learning/lock.service.js';
 import { autoGrade } from './grading.service.js';
+import { transactionWithMail } from '../../lib/mail-outbox.js';
 import { attemptInclude, deadlineOf, serializeAttempt } from './attempt.serializer.js';
 import type { AnswerInput } from './quiz.schemas.js';
 
@@ -146,7 +147,7 @@ export async function submitAttempt(userId: string, attemptId: string, finalAnsw
   // Answers sent with a late submit are ignored: only what was saved in time counts.
   if (finalAnswers?.length && !late) await writeAnswers(a.id, a.quiz.questions, finalAnswers);
 
-  await prisma.$transaction(async (tx) => {
+  await transactionWithMail(async (tx) => {
     // Guard against double submit: only one request can set submittedAt.
     const flipped = await tx.quizAttempt.updateMany({
       where: { id: a.id, status: 'IN_PROGRESS', submittedAt: null },

@@ -1,9 +1,14 @@
 // markOrderPaid(): the ONE path to PAID (Stripe card/PromptPay, bank slip, Bitcoin, dev fake). Spec 15.6.
 // In one transaction: order -> PAID (only from PENDING / AWAITING_SLIP / FAILED), Enrollment, ledger entries, notification.
+// The receipt mail goes out after the commit; a caller passing its own transaction starts it with transactionWithMail.
 // Idempotent: a second call finds the order already PAID and does nothing.
-import { prisma, type Tx } from '../db.js';
+import type { Tx } from '../db.js';
+import { config } from '../config.js';
+import { receiptMail } from '../mail.js';
 import { AppError } from './errors.js';
 import { notify } from './notify.js';
+import { formatMoney } from './money.js';
+import { mailAddressOf, mailAfterCommit, transactionWithMail } from './mail-outbox.js';
 import { ensureEnrollment } from '../modules/learning/enrollment.service.js';
 import { onOrderPaid } from '../modules/revenue/ledger.service.js';
 
@@ -32,7 +37,23 @@ export async function markOrderPaid(orderId: string, info: PaidInfo = {}, outer?
     await ensureEnrollment(order.userId, order.courseId, tx);
     await onOrderPaid(tx, order);
     await notify(order.userId, `Payment received. You can now start "${order.course.title}".`, `/learn/${order.course.slug}`, tx);
+    const to = await mailAddressOf(tx, order.userId);
+    if (to) {
+      mailAfterCommit(
+        tx,
+        receiptMail(to, {
+          course: order.course.title,
+          amount: formatMoney(order.amountMinor, order.currency),
+          method: order.method,
+          orderId: order.id,
+          paidAt: order.paidAt ?? new Date(),
+          learnLink: `${config.WEB_URL}/learn/${order.course.slug}`,
+          ordersLink: `${config.WEB_URL}/profile/orders`,
+          receiptUrl: order.receiptUrl,
+        }),
+      );
+    }
     return { changed: true };
   };
-  return outer ? run(outer) : prisma.$transaction(run);
+  return outer ? run(outer) : transactionWithMail(run);
 }

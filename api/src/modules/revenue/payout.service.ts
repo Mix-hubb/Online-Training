@@ -1,6 +1,10 @@
 // Payouts are RECORDS only (no money transfer). Spec 15.1.
 // "Mark as paid" links all UNPAID entries of one partner in one currency (optionally up to periodTo) to a new payout.
-import { prisma } from '../../db.js';
+// The payee (the partner's login account) gets a mail after the commit; a partner without an account gets none.
+import { config } from '../../config.js';
+import { mailDay, payoutMail } from '../../mail.js';
+import { formatMoney } from '../../lib/money.js';
+import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
 import { AppError } from '../../lib/errors.js';
 import { writeAudit } from '../../lib/audit.js';
 
@@ -15,7 +19,7 @@ export interface PayoutInput {
 }
 
 export async function markAsPaid(input: PayoutInput, adminId: string) {
-  return prisma.$transaction(async (tx) => {
+  return transactionWithMail(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.partnerId}))`;
     const where = {
       partnerId: input.partnerId,
@@ -48,6 +52,26 @@ export async function markAsPaid(input: PayoutInput, adminId: string) {
     });
     if (linked.count !== entries.length) throw new AppError('VALIDATION_FAILED', 409, 'Entries changed, try again');
     await writeAudit(adminId, 'payout.create', 'PartnerPayout', payout.id, { ...input, totalMinor: total, entries: entries.length }, tx);
+    const partner = await tx.partner.findUniqueOrThrow({ where: { id: input.partnerId }, include: { user: { select: { role: true } } } });
+    const to = partner.userId ? await mailAddressOf(tx, partner.userId) : null;
+    if (to) {
+      const period =
+        payout.periodFrom || payout.periodTo
+          ? `${payout.periodFrom ? mailDay(payout.periodFrom) : 'Start'} to ${payout.periodTo ? mailDay(payout.periodTo) : mailDay(payout.paidAt)}`
+          : null;
+      const page = partner.user?.role === 'INSTRUCTOR' ? '/instructor/earnings' : '/partner/payouts';
+      mailAfterCommit(
+        tx,
+        payoutMail(to, {
+          name: partner.name,
+          amount: formatMoney(total, payout.currency),
+          paidAt: payout.paidAt,
+          period,
+          reference: payout.reference,
+          link: `${config.WEB_URL}${page}`,
+        }),
+      );
+    }
     return payout;
   });
 }

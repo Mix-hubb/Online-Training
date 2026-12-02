@@ -1,7 +1,7 @@
 // Bank-transfer slip review. Spec 15.6. Approve and reject each run once (SLIP_ALREADY_REVIEWED).
 //   GET  /admin/payments/review?status=PENDING|APPROVED|REJECTED
-//   POST /admin/payments/:orderId/approve           -> markOrderPaid (enrollment + ledger)
-//   POST /admin/payments/:orderId/reject  { reason } -> learner notified, can upload a new slip
+//   POST /admin/payments/:orderId/approve           -> markOrderPaid (enrollment + ledger + receipt mail)
+//   POST /admin/payments/:orderId/reject  { reason } -> learner notified and mailed, can upload a new slip
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
@@ -11,6 +11,10 @@ import { body, query } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { notify } from '../../lib/notify.js';
 import { markOrderPaid } from '../../lib/order-paid.js';
+import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
+import { formatMoney } from '../../lib/money.js';
+import { slipRejectedMail } from '../../mail.js';
+import { config } from '../../config.js';
 import { storage } from '../../providers/storage/index.js';
 
 export const paymentReviewAdminRouter = Router();
@@ -57,7 +61,7 @@ paymentReviewAdminRouter.post(
   '/payments/:orderId/approve',
   h(async (req, res) => {
     const orderId = req.params.orderId;
-    await prisma.$transaction(async (tx) => {
+    await transactionWithMail(async (tx) => {
       const slip = await tx.paymentSlip.findFirst({ where: { orderId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
       if (!slip) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const flipped = await tx.paymentSlip.updateMany({
@@ -77,7 +81,7 @@ paymentReviewAdminRouter.post(
   h(async (req, res) => {
     const { reason } = body(req, z.object({ reason: z.string().trim().min(1).max(500) }));
     const orderId = req.params.orderId;
-    const order = await prisma.$transaction(async (tx) => {
+    const order = await transactionWithMail(async (tx) => {
       const slip = await tx.paymentSlip.findFirst({ where: { orderId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
       if (!slip) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const flipped = await tx.paymentSlip.updateMany({
@@ -87,6 +91,11 @@ paymentReviewAdminRouter.post(
       if (flipped.count === 0) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const o = await tx.order.findUniqueOrThrow({ where: { id: orderId }, include: { course: true } });
       await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted: ${reason}`, `/checkout/bank-transfer/${o.id}`, tx);
+      const to = await mailAddressOf(tx, o.userId);
+      if (to) {
+        const link = `${config.WEB_URL}/checkout/bank-transfer/${o.id}`;
+        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: formatMoney(o.amountMinor, o.currency), reason, link }));
+      }
       await writeAudit(req.user!.id, 'payment_slip.reject', 'Order', orderId, { slipId: slip.id, reason }, tx);
       return o;
     });

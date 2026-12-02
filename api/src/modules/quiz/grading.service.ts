@@ -1,9 +1,13 @@
 // Scoring shared by auto-grading and staff (admin / instructor) essay grading.
-// passed = score / maxScore >= passPercent / 100. On pass -> certificate + notification.
+// passed = score / maxScore >= passPercent / 100. On pass -> certificate + notification + mail (after commit:
+// callers start the transaction with transactionWithMail).
 // After a final failed grade -> cycle reset if no attempts are left.
-import { prisma, type Tx } from '../../db.js';
+import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { notify } from '../../lib/notify.js';
+import { config } from '../../config.js';
+import { certificateMail } from '../../mail.js';
+import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
 import { issueCertificate } from '../certificates/certificates.service.js';
 import { maybeResetCycle } from './cycle-reset.service.js';
 
@@ -54,6 +58,19 @@ export async function finalize(tx: Tx, attemptId: string) {
     await tx.enrollment.update({ where: { id: a.enrollmentId }, data: { status: 'COMPLETED', completedAt: new Date() } });
     const cert = await issueCertificate(tx, a.enrollmentId, attemptId);
     await notify(a.enrollment.userId, `You passed "${course.title}". Your certificate ${cert.number} is ready.`, `/learn/${course.slug}/result/${attemptId}`, tx);
+    const to = await mailAddressOf(tx, a.enrollment.userId);
+    if (to) {
+      mailAfterCommit(
+        tx,
+        certificateMail(to, {
+          course: course.title,
+          number: cert.number,
+          issuedAt: cert.issuedAt,
+          link: `${config.WEB_URL}/learn/${course.slug}/result/${attemptId}`,
+          verifyLink: `${config.WEB_URL}/certificates/${encodeURIComponent(cert.number)}`,
+        }),
+      );
+    }
   } else {
     await maybeResetCycle(tx, a.enrollmentId);
   }
@@ -65,7 +82,7 @@ export async function gradeEssays(
   attemptId: string,
   grades: { questionId: string; points: number; comment?: string }[],
 ) {
-  return prisma.$transaction(async (tx) => {
+  return transactionWithMail(async (tx) => {
     const a = await tx.quizAttempt.findUnique({
       where: { id: attemptId },
       include: { answers: true, quiz: { include: { questions: true } }, enrollment: { include: { course: true } } },

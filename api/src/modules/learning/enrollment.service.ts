@@ -3,6 +3,9 @@ import { isHidden } from '../courses/access.js';
 import type { Enrollment } from '@prisma/client';
 import { prisma, type Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { config } from '../../config.js';
+import { enrolledMail } from '../../mail.js';
+import { mailAddressOf, sendMailLater } from '../../lib/mail-outbox.js';
 
 export async function getEnrollmentOrThrow(userId: string, courseId: string) {
   const e = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
@@ -26,7 +29,10 @@ export async function enrollFree(userId: string, courseId: string) {
   if (!course.isFree) throw new AppError('NOT_FREE', 402);
   const existing = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
   if (existing) throw new AppError('ALREADY_ENROLLED', 409);
-  return ensureEnrollment(userId, courseId);
+  const e = await ensureEnrollment(userId, courseId);
+  const to = await mailAddressOf(prisma, userId);
+  if (to) sendMailLater(enrolledMail(to, { course: course.title, link: `${config.WEB_URL}/learn/${course.slug}` }));
+  return e;
 }
 
 export type LearningStatus = 'IN_PROGRESS' | 'READY_FOR_TEST' | 'WAITING_FOR_INSTRUCTOR' | 'LESSONS_RESTARTED' | 'COMPLETED';

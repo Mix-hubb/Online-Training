@@ -73,7 +73,12 @@ export async function sendMailSafe(input: MailInput): Promise<boolean> {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** Simple, email-client-safe layout (tables + inline styles), white and blue like the site. */
-function layout(o: { heading: string; intro: string; button: string; link: string; note: string }) {
+function layout(o: { heading: string; intro: string; rows?: [string, string][]; button: string; link: string; note: string }) {
+  const rows = o.rows?.length
+    ? `<tr><td style="padding:16px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #DCE5EF;font-size:14px">${o.rows
+        .map(([k, v]) => `<tr><td style="padding:8px 12px 8px 0;color:#5B6B7F;border-bottom:1px solid #DCE5EF;white-space:nowrap;vertical-align:top">${esc(k)}</td><td style="padding:8px 0;border-bottom:1px solid #DCE5EF;font-weight:bold;word-break:break-word">${esc(v)}</td></tr>`)
+        .join('')}</table></td></tr>`
+    : '';
   return `<!doctype html>
 <html><body style="margin:0;padding:0;background:#F4F7FB;font-family:Arial,Helvetica,sans-serif;color:#14213D">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F7FB;padding:32px 12px">
@@ -82,6 +87,7 @@ function layout(o: { heading: string; intro: string; button: string; link: strin
 <tr><td style="padding:24px 28px 0;font-size:15px;font-weight:bold;color:#1F6FB8">Online Training</td></tr>
 <tr><td style="padding:16px 28px 0;font-size:20px;font-weight:bold">${esc(o.heading)}</td></tr>
 <tr><td style="padding:12px 28px 0;font-size:15px;line-height:1.5;color:#3A4B5F">${esc(o.intro)}</td></tr>
+${rows}
 <tr><td style="padding:24px 28px">
 <a href="${esc(o.link)}" style="display:inline-block;background:#1F6FB8;color:#FFFFFF;text-decoration:none;font-weight:bold;font-size:15px;padding:12px 22px;border-radius:4px">${esc(o.button)}</a>
 </td></tr>
@@ -137,3 +143,114 @@ export function passwordChangedMail(to: string): MailInput {
     }),
   };
 }
+
+// Payment, enrolment, certificate and payout mails (2026-12-02). Each one matches an in-app notification.
+
+const METHOD: Record<string, string> = { card: 'Card', promptpay: 'PromptPay', bank: 'Bank transfer', btc: 'Bitcoin' };
+const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const textRows = (rows: [string, string][]) => rows.map(([k, v]) => `${k}: ${v}`).join('\n');
+
+export interface ReceiptInfo {
+  course: string;
+  amount: string;
+  method: string | null;
+  orderId: string;
+  paidAt: Date;
+  learnLink: string;
+  ordersLink: string;
+  /** Card / PromptPay receipt from Stripe, when there is one. */
+  receiptUrl: string | null;
+}
+
+/** Receipt + "you are enrolled", for every paid order (card, PromptPay, approved bank slip, Bitcoin). */
+export function receiptMail(to: string, r: ReceiptInfo): MailInput {
+  const bank = r.method === 'bank';
+  const rows: [string, string][] = [
+    ['Course', r.course],
+    ['Amount paid', r.amount],
+    ['Payment method', METHOD[r.method ?? ''] ?? 'Online payment'],
+    ['Paid on', day(r.paidAt)],
+    ['Order number', r.orderId],
+  ];
+  const intro = bank
+    ? `We checked your transfer slip and approved your payment. You are now enrolled in "${r.course}".`
+    : `Thank you for your payment. You are now enrolled in "${r.course}".`;
+  const note = [
+    r.receiptUrl ? `Card receipt: ${r.receiptUrl}` : '',
+    `All your orders are on ${r.ordersLink}. Keep this email as your receipt.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return {
+    to,
+    subject: bank ? `Payment approved: ${r.course}` : `Receipt for ${r.course}`,
+    text: `${intro}\n\n${textRows(rows)}\n\nStart learning:\n${r.learnLink}\n\n${note}`,
+    html: layout({ heading: bank ? 'Your payment is approved' : 'Payment received', intro, rows, button: 'Start learning', link: r.learnLink, note }),
+  };
+}
+
+/** Bank transfer slip not accepted: the reason and a link to send a new slip. */
+export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string }): MailInput {
+  const rows: [string, string][] = [
+    ['Course', r.course],
+    ['Amount', r.amount],
+    ['Reason', r.reason],
+  ];
+  const intro = `We could not accept your transfer slip for "${r.course}". You are not enrolled yet.`;
+  const note = 'Upload a new slip from the same page, or cancel the transfer and choose another payment method.';
+  return {
+    to,
+    subject: `Transfer slip not accepted: ${r.course}`,
+    text: `${intro}\n\n${textRows(rows)}\n\nSend a new slip:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'Your transfer slip was not accepted', intro, rows, button: 'Send a new slip', link: r.link, note }),
+  };
+}
+
+/** Free course enrolment (paid courses get receiptMail instead). */
+export function enrolledMail(to: string, r: { course: string; link: string }): MailInput {
+  const intro = `You are enrolled in "${r.course}". Watch the lessons in order, then take the test to get your certificate.`;
+  const note = 'Your courses are always on the My learning page.';
+  return {
+    to,
+    subject: `You are enrolled: ${r.course}`,
+    text: `${intro}\n\nStart learning:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'You are enrolled', intro, button: 'Start learning', link: r.link, note }),
+  };
+}
+
+/** Passed the test: certificate number, where to download it, and the public check link. */
+export function certificateMail(to: string, r: { course: string; number: string; link: string; verifyLink: string; issuedAt: Date }): MailInput {
+  const rows: [string, string][] = [
+    ['Course', r.course],
+    ['Certificate number', r.number],
+    ['Issued on', day(r.issuedAt)],
+  ];
+  const intro = `Congratulations, you passed "${r.course}". Your certificate is ready to download.`;
+  const note = `Anyone can check that your certificate is real at ${r.verifyLink}`;
+  return {
+    to,
+    subject: `Your certificate for ${r.course}`,
+    text: `${intro}\n\n${textRows(rows)}\n\nDownload it:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'Your certificate is ready', intro, rows, button: 'Download certificate', link: r.link, note }),
+  };
+}
+
+/** A payout to an instructor or partner was recorded. */
+export function payoutMail(
+  to: string,
+  r: { name: string; amount: string; paidAt: Date; period: string | null; reference: string | null; link: string },
+): MailInput {
+  const rows: [string, string][] = [['Amount', r.amount], ['Paid on', day(r.paidAt)]];
+  if (r.period) rows.push(['Period', r.period]);
+  if (r.reference) rows.push(['Transfer reference', r.reference]);
+  const intro = `We sent a payout to ${r.name}. It can take a few working days to reach your account.`;
+  const note = 'The sales it covers, and the transfer slip once we add it, are on your earnings page.';
+  return {
+    to,
+    subject: `Payout sent: ${r.amount}`,
+    text: `${intro}\n\n${textRows(rows)}\n\nSee the details:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'Payout sent', intro, rows, button: 'See earnings', link: r.link, note }),
+  };
+}
+
+export const mailDay = day;
