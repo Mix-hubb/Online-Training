@@ -6,7 +6,7 @@
 //   PUT    /instructor/profile  { phone, headline, bio, expertise }   a REJECTED application goes back to PENDING
 //   POST   /instructor/profile/documents  { title, isPublic, file }
 //   PATCH  /instructor/profile/documents/:id  { title?, isPublic? }
-//   DELETE /instructor/profile/documents/:id   (an application keeps at least one document)
+//   DELETE /instructor/profile/documents/:id   (every instructor keeps at least one document)
 // The /instructor/profile routes work in every status (mounted before the approval guard).
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
@@ -113,9 +113,15 @@ instructorProfileRouter.delete(
   '/profile/documents/:id',
   h(async (req, res) => {
     const d = await ownDoc(req.user!.id, req.params.id);
-    const p = await loadProfile(d.userId);
-    if (p.status !== 'APPROVED' && p.documents.length <= 1) throw new AppError('VALIDATION_FAILED', 400, 'Keep at least one document for the review');
-    await prisma.instructorDocument.delete({ where: { id: d.id } });
+    // 2026-12-02 (TID-081): every instructor keeps at least one document, approved ones too. Checked after the
+    // delete inside a transaction locked per instructor, so two removals at the same time cannot both pass.
+    await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'instructor-docs:' + d.userId}))`;
+      await tx.instructorDocument.delete({ where: { id: d.id } });
+      if ((await tx.instructorDocument.count({ where: { userId: d.userId } })) === 0) {
+        throw new AppError('VALIDATION_FAILED', 400, 'Keep at least one document. Add the new one first, then remove this one.');
+      }
+    });
     await storage.delete(d.storageKey, 'private').catch(() => undefined);
     res.json(await profileView(await loadProfile(d.userId)));
   }),

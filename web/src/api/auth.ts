@@ -1,9 +1,11 @@
 // API: auth (all roles).
-import { get, post } from './client';
-import type { CurrentUser } from '@/types';
+import { get, patch, post } from './client';
+import type { CurrentUser, FileUpload } from '@/types';
 
 type U = { user: CurrentUser };
 export const me = () => get<U>('/auth/me');
+/** Own name and photo; avatar null removes the photo. */
+export const updateMe = (input: { name?: string; avatar?: FileUpload | null }) => patch<U>('/auth/me', input);
 export const login = (email: string, password: string) => post<U>('/auth/login', { email, password });
 export const register = (name: string, email: string, password: string) => post<{ ok: true; email: string; mailSent: boolean }>('/auth/register', { name, email, password });
 export const verifyEmail = (token: string) => post<U>('/auth/verify-email', { token });

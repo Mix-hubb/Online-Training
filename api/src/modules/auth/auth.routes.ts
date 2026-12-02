@@ -7,6 +7,7 @@
 //   POST /auth/forgot-password     { email }  (always 200, no account enumeration)
 //   POST /auth/reset-password      { token, password }  (clears mustChangePassword)
 //   GET  /auth/me
+//   PATCH /auth/me                 { name?, avatar?: file | null }  (2026-12-02: own name and photo)
 //   POST /auth/logout
 //   POST /auth/change-password     { currentPassword, newPassword }  (clears mustChangePassword)
 // Email (Resend, src/mail.ts): verify link (24 h), reset link (1 h, single use), "password changed" notice.
@@ -28,6 +29,10 @@ import { randomToken, sha256 } from '../../lib/tokens.js';
 import { sendMailSafe, verifyEmailMail, resetPasswordMail, passwordChangedMail } from '../../mail.js';
 import { clear, hit, isLimited } from '../../lib/rate-limit.js';
 import { requireAuth, setSessionCookie, clearSessionCookie } from '../../middleware/auth.js';
+import { decodeImage, fileInput } from '../../lib/attachments.js';
+import { optimizeImage } from '../../lib/images.js';
+import { storage } from '../../providers/storage/index.js';
+import crypto from 'node:crypto';
 
 export const authRouter = Router();
 
@@ -230,6 +235,29 @@ authRouter.get(
   requireAuth,
   h(async (req, res) => {
     res.json({ user: await toMe(req.user!) });
+  }),
+);
+
+// Name and photo shown on the site, in reviews and chat, and on certificates. null removes the photo.
+authRouter.patch(
+  '/me',
+  requireAuth,
+  h(async (req, res) => {
+    const input = body(
+      req,
+      z.object({ name: z.string().trim().min(1).max(100).optional(), avatar: fileInput.nullable().optional() }).refine((v) => v.name !== undefined || v.avatar !== undefined, 'Nothing to change'),
+    );
+    let avatarUrl: string | null | undefined;
+    if (input.avatar === null) avatarUrl = null;
+    else if (input.avatar) {
+      const img = await optimizeImage(decodeImage(input.avatar), 'avatar');
+      avatarUrl = await storage.putPublic(`avatar/${crypto.randomUUID()}.${img.ext}`, img.buffer, img.mime);
+    }
+    const user = await prisma.user.update({
+      where: { id: req.user!.id },
+      data: { ...(input.name !== undefined ? { name: input.name } : {}), ...(avatarUrl !== undefined ? { avatarUrl } : {}) },
+    });
+    res.json({ user: await toMe(user) });
   }),
 );
 

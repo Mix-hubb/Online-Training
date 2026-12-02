@@ -37,10 +37,11 @@ const rules = {
 const totalMb = computed(() => docs.value.reduce((s, d) => s + d.file.size, 0) / 1024 / 1024);
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
-async function next(e: Event & { valid?: Promise<{ valid: boolean }> }) {
+// Vuetify's submit event is itself a promise of the form check (2026-12-02, TID-074: an empty form went to step 2).
+async function next(e: Promise<{ valid: boolean }>) {
   error.value = '';
-  const ok = e.valid ? (await e.valid).valid : true;
-  if (ok) step.value = 2;
+  if ((await e).valid) step.value = 2;
+  else error.value = 'Fill in the fields marked Required.';
 }
 function pick(e: Event) {
   error.value = '';

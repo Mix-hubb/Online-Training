@@ -37,8 +37,8 @@ onMounted(async () => {
 const statusLabel = computed(() => ({ PENDING: 'Waiting for review', APPROVED: 'Approved', REJECTED: 'Not approved' })[p.value?.status ?? 'PENDING']);
 const tone = computed(() => (p.value?.status === 'APPROVED' ? 'success' : p.value?.status === 'REJECTED' ? 'danger' : 'warning'));
 
-async function save(e: Event & { valid?: Promise<{ valid: boolean }> }) {
-  if (e.valid && !(await e.valid).valid) return;
+async function save(e: Promise<{ valid: boolean }>) {
+  if (!(await e).valid) return;
   err.value = '';
   saved.value = false;
   busy.value = true;
@@ -151,7 +151,16 @@ const mb = (b?: number) => (!b ? '' : b < 100 * 1024 ? `${Math.max(1, Math.round
               <input type="checkbox" :checked="d.isPublic" @change="togglePublic(d.id, ($event.target as HTMLInputElement).checked)" />
               <span>Show on profile</span>
             </label>
-            <button type="button" class="row-link danger" @click="remove(d.id)">Remove</button>
+            <button
+              v-if="p.documents.length > 1"
+              type="button"
+              class="row-link danger"
+              :aria-label="`Remove ${d.title}`"
+              @click="remove(d.id)"
+            >
+              Remove
+            </button>
+            <span v-else class="text-caption text-muted">Keep at least one document</span>
           </li>
           <li v-if="!p.documents.length" class="text-body-2 text-muted">No documents.</li>
         </ul>
