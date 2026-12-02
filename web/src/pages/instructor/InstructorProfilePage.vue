@@ -6,6 +6,7 @@ import { computed, onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import ProfileFieldsForm from '@/components/instructor/ProfileFieldsForm.vue';
+import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
 import * as api from '@/api/instructors';
 import { errorMessage, fileToBase64 } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
@@ -122,6 +123,14 @@ const mb = (b?: number) => (!b ? '' : b < 100 * 1024 ? `${Math.max(1, Math.round
           You can make courses from <router-link to="/instructor">My courses</router-link>. Your revenue share:
           <strong>{{ (p.sharePercentBp / 100).toLocaleString() }}%</strong> of the sales of the courses you own (set by an admin).
         </p>
+      </section>
+
+      <section class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="ac-h">
+        <div>
+          <h2 id="ac-h" class="h3">Name and photo</h2>
+          <p class="text-body-2 text-muted ma-0 mt-1">Shown on your public instructor profile, your courses, messages and certificates.</p>
+        </div>
+        <AccountIdentityForm hint="Your full name as learners should see it" />
       </section>
 
       <section class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="pf-h">

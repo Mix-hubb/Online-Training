@@ -17,6 +17,8 @@ const router = useRouter();
 const user = computed(() => auth.user!);
 const shown = computed(() => props.name ?? user.value.name);
 const learner = computed(() => user.value.role !== 'PARTNER');
+// Staff edit their name and photo in their own area, not on the learner Profile page (2026-12-02).
+const ownProfile = computed(() => (user.value.role === 'ADMIN' ? '/admin/settings' : user.value.role === 'INSTRUCTOR' ? '/instructor/profile' : null));
 const roleLabel: Record<string, string> = { ADMIN: 'Admin', INSTRUCTOR: 'Instructor', PARTNER: 'Partner', USER: 'Learner' };
 
 // The one switch: from the site to your work area, or from the work area back to the site.
@@ -57,8 +59,9 @@ async function logout() {
         <v-list-item :to="switchTo.to" :prepend-icon="switchTo.icon" :title="switchTo.title" class="switch" />
       </template>
       <v-divider class="my-1" />
+      <v-list-item v-if="ownProfile" :to="ownProfile" prepend-icon="mdi-account-cog-outline" title="My profile" />
       <template v-if="learner">
-        <v-list-item to="/profile" prepend-icon="mdi-account-outline" title="Profile and learning" />
+        <v-list-item to="/profile" :prepend-icon="ownProfile ? 'mdi-school-outline' : 'mdi-account-outline'" :title="ownProfile ? 'My learning' : 'Profile and learning'" />
         <v-list-item to="/profile/orders" prepend-icon="mdi-receipt-text-outline" title="Orders and receipts" />
       </template>
       <v-list-item v-if="user.hasPassword" to="/account/change-password" prepend-icon="mdi-lock-outline" title="Change password" />

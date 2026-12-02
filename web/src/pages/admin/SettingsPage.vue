@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
 import * as api from '@/api/admin/settings';
 import { errorMessage } from '@/api/client';
 const b = ref({ bankName: '', accountName: '', accountNumber: '', note: '' });
@@ -30,7 +31,15 @@ async function save() {
 </script>
 <template>
   <div class="admin-page d-flex flex-column ga-6">
-    <AdminPageHeader title="Settings" subtitle="Bank details shown to learners who pay by bank transfer." />
+    <AdminPageHeader title="Settings" subtitle="Your own account, and the bank details shown to learners who pay by bank transfer." />
+    <section id="account" class="panel pa-6 d-flex flex-column ga-4" style="max-width: 680px" aria-labelledby="acc-h">
+      <div>
+        <h2 id="acc-h" class="h2">My account</h2>
+        <p class="text-body-2 text-muted ma-0 mt-1">Your name and photo, shown in support messages and the admin area. Only this admin account changes.</p>
+      </div>
+      <AccountIdentityForm hint="Shown to learners in support messages" />
+    </section>
+    <h2 class="section-label">Site settings</h2>
     <section class="panel pa-6 d-flex flex-column ga-1" style="max-width: 680px" aria-labelledby="bank-h">
       <h2 id="bank-h" class="h2">Bank transfer details</h2>
       <p class="text-body-2 text-muted mb-4">Shown to learners who choose bank transfer (THB).</p>
@@ -54,6 +63,14 @@ async function save() {
 </template>
 
 <style scoped>
+.section-label {
+  margin: 8px 0 -8px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ot-muted);
+}
 .h2 {
   margin: 0;
   font-size: 18px;

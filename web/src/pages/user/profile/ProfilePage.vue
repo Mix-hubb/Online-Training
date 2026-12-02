@@ -5,8 +5,7 @@ import EmptyState from '@/components/common/EmptyState.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as certApi from '@/api/certificates';
 import * as learningApi from '@/api/learning';
-import * as authApi from '@/api/auth';
-import { errorMessage, fileToBase64 } from '@/api/client';
+import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useNotificationsStore } from '@/stores/notifications';
 import type { LearningStatus, MyCourse } from '@/types';
@@ -30,58 +29,10 @@ onMounted(async () => {
   [courses.value, certs.value] = await Promise.all([learningApi.myCourses().catch(() => []), certApi.mine().catch(() => [])]);
 });
 const shown = computed(() => (courses.value ?? []).filter((c) => (filter.value === 'all' ? true : filter.value === 'done' ? c.status === 'COMPLETED' : c.status !== 'COMPLETED')));
-// Edit name and photo (2026-12-02, TID-073). The new name shows everywhere, certificates included.
-const savedToast = ref(false);
+// Edit name and photo (2026-12-02, TID-073): learners only. Instructors and admins edit theirs in their own area.
 const editing = ref(false);
-const saving = ref(false);
-const editErr = ref('');
-const editName = ref('');
-const photo = ref<{ file: File; preview: string } | null>(null);
-const removePhoto = ref(false);
-const MAX_PHOTO = 5 * 1024 * 1024;
-const shownPhoto = computed(() => (photo.value ? photo.value.preview : removePhoto.value ? null : (auth.user?.avatarUrl ?? null)));
-
-function openEdit() {
-  editName.value = auth.user?.name ?? '';
-  clearPhoto();
-  removePhoto.value = false;
-  editErr.value = '';
-  editing.value = true;
-}
-function clearPhoto() {
-  if (photo.value) URL.revokeObjectURL(photo.value.preview);
-  photo.value = null;
-}
-function pickPhoto(e: Event) {
-  const input = e.target as HTMLInputElement;
-  const f = input.files?.[0];
-  input.value = '';
-  if (!f) return;
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) return void (editErr.value = 'Choose a JPG, PNG or WebP image.');
-  if (f.size > MAX_PHOTO) return void (editErr.value = 'The photo must be 5 MB or smaller.');
-  editErr.value = '';
-  clearPhoto();
-  photo.value = { file: f, preview: URL.createObjectURL(f) };
-  removePhoto.value = false;
-}
-async function saveProfile() {
-  const name = editName.value.trim();
-  if (!name) return void (editErr.value = 'Enter your name.');
-  saving.value = true;
-  editErr.value = '';
-  try {
-    const avatar = photo.value ? { name: photo.value.file.name, dataBase64: await fileToBase64(photo.value.file) } : removePhoto.value ? null : undefined;
-    const r = await authApi.updateMe({ name, ...(avatar !== undefined ? { avatar } : {}) });
-    auth.setUser(r.user);
-    clearPhoto();
-    editing.value = false;
-    savedToast.value = true;
-  } catch (e) {
-    editErr.value = errorMessage(e);
-  } finally {
-    saving.value = false;
-  }
-}
+const savedToast = ref(false);
+const staffProfile = computed(() => (auth.user?.role === 'ADMIN' ? '/admin/settings' : auth.user?.role === 'INSTRUCTOR' ? '/instructor/profile' : null));
 
 const tone = (s: LearningStatus) => (s === 'COMPLETED' ? 'success' : s === 'WAITING_FOR_INSTRUCTOR' || s === 'LESSONS_RESTARTED' ? 'warning' : s === 'READY_FOR_TEST' ? 'info' : 'neutral');
 function target(c: MyCourse) {
@@ -115,7 +66,8 @@ const action: Record<LearningStatus, string> = {
         <span class="pill success align-self-start">{{ auth.user?.hasPassword ? 'Email verified' : 'Google account' }}</span>
         <div class="d-flex flex-column ga-2">
           <v-btn v-if="auth.user?.hasPassword" variant="outlined" block to="/account/change-password">Change password</v-btn>
-          <v-btn variant="outlined" block prepend-icon="mdi-pencil-outline" @click="openEdit">Edit profile</v-btn>
+          <v-btn v-if="staffProfile" variant="outlined" block prepend-icon="mdi-pencil-outline" :to="staffProfile">Edit profile</v-btn>
+          <v-btn v-else variant="outlined" block prepend-icon="mdi-pencil-outline" @click="editing = true">Edit profile</v-btn>
           <v-btn variant="outlined" block to="/profile/orders">Orders and receipts</v-btn>
         </div>
       </section>
@@ -143,34 +95,12 @@ const action: Record<LearningStatus, string> = {
     </aside>
 
     <v-snackbar v-model="savedToast" :timeout="2500">Profile saved</v-snackbar>
-    <v-dialog v-model="editing" max-width="440" :persistent="saving">
+    <v-dialog v-model="editing" max-width="440">
       <v-card>
-        <form @submit.prevent="saveProfile">
-          <v-card-title class="pt-5 px-6">Edit profile</v-card-title>
-          <v-card-text class="d-flex flex-column ga-4 px-6">
-            <div class="d-flex align-center ga-4">
-              <v-avatar size="72" color="primary-tint">
-                <v-img v-if="shownPhoto" :src="shownPhoto" alt="Your photo" cover />
-                <span v-else class="font-weight-bold text-h6" style="color: var(--ot-accent-tint-text)">{{ initials(editName || auth.user?.name || '') }}</span>
-              </v-avatar>
-              <div class="d-flex flex-column ga-2 align-start">
-                <v-btn variant="outlined" size="small" prepend-icon="mdi-camera-outline" tag="label">
-                  {{ shownPhoto ? 'Change photo' : 'Add photo' }}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" class="sr-only" aria-label="Choose a profile photo" @change="pickPhoto" />
-                </v-btn>
-                <v-btn v-if="shownPhoto" variant="text" size="small" color="error" @click="clearPhoto(); removePhoto = true">Remove photo</v-btn>
-                <span class="text-caption text-muted">JPG, PNG or WebP, up to 5 MB</span>
-              </div>
-            </div>
-            <v-text-field v-model="editName" label="Name" :maxlength="100" autocomplete="name" hint="Shown on your certificates, reviews and messages" persistent-hint />
-            <div v-if="editErr" class="callout danger" role="alert">{{ editErr }}</div>
-          </v-card-text>
-          <v-card-actions class="px-6 pb-5">
-            <v-spacer />
-            <v-btn variant="text" :disabled="saving" @click="editing = false">Cancel</v-btn>
-            <v-btn type="submit" color="primary" variant="flat" :loading="saving">Save</v-btn>
-          </v-card-actions>
-        </form>
+        <v-card-title class="pt-5 px-6">Edit profile</v-card-title>
+        <v-card-text class="px-6 pb-5">
+          <AccountIdentityForm v-if="editing" cancelable @saved="(editing = false), (savedToast = true)" @cancel="editing = false" />
+        </v-card-text>
       </v-card>
     </v-dialog>
 
