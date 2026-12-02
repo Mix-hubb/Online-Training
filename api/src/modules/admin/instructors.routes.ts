@@ -36,6 +36,9 @@ import { writeAudit } from '../../lib/audit.js';
 import { ensureInstructorPartner, MAX_TOTAL_SHARE_BP } from '../revenue/ledger.service.js';
 import type { Tx } from '../../db.js';
 import { notify } from '../../lib/notify.js';
+import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
+import { instructorApprovedMail, instructorRejectedMail } from '../../mail.js';
+import { config } from '../../config.js';
 import { profileView } from '../instructor/profile.service.js';
 
 /** Admin-made instructors skip the review: an approved, empty profile they can fill in later. */
@@ -385,13 +388,15 @@ instructorsAdminRouter.post(
   h(async (req, res) => {
     const prof = await profileOf(req.params.id);
     if (prof.status === 'APPROVED') return void res.json({ ok: true });
-    await prisma.$transaction(async (tx) => {
+    await transactionWithMail(async (tx) => {
       await tx.instructorProfile.update({
         where: { userId: prof.userId },
         data: { status: 'APPROVED', reviewedAt: new Date(), reviewedById: req.user!.id, rejectReason: null },
       });
       await ensureInstructorPartner(tx, prof.user); // earnings page works from day one
       await notify(prof.userId, 'Your instructor account is approved. You can create your first course now.', '/instructor', tx);
+      const to = await mailAddressOf(tx, prof.userId);
+      if (to) mailAfterCommit(tx, instructorApprovedMail(to, { name: prof.user.name, link: `${config.WEB_URL}/instructor` }));
       await writeAudit(req.user!.id, 'instructor.approve', 'User', prof.userId, { email: prof.user.email }, tx);
     });
     res.json({ ok: true });
@@ -404,12 +409,14 @@ instructorsAdminRouter.post(
     const { reason } = body(req, z.object({ reason: z.string().trim().min(1).max(1000) }));
     const prof = await profileOf(req.params.id);
     if (prof.status === 'APPROVED') throw new AppError('VALIDATION_FAILED', 409, 'This instructor is already approved');
-    await prisma.$transaction(async (tx) => {
+    await transactionWithMail(async (tx) => {
       await tx.instructorProfile.update({
         where: { userId: prof.userId },
         data: { status: 'REJECTED', rejectReason: reason, reviewedAt: new Date(), reviewedById: req.user!.id },
       });
       await notify(prof.userId, 'Your instructor application needs changes. See the reason and send it again.', '/instructor/profile', tx);
+      const to = await mailAddressOf(tx, prof.userId);
+      if (to) mailAfterCommit(tx, instructorRejectedMail(to, { name: prof.user.name, reason, link: `${config.WEB_URL}/instructor/profile` }));
       await writeAudit(req.user!.id, 'instructor.reject', 'User', prof.userId, { reason }, tx);
     });
     res.json({ ok: true });

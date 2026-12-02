@@ -253,4 +253,29 @@ export function payoutMail(
   };
 }
 
+/** Instructor application approved: the instructor tools are open. */
+export function instructorApprovedMail(to: string, r: { name: string; link: string }): MailInput {
+  const intro = `Hi ${r.name}, your instructor application is approved. You can create your first course now.`;
+  const note = 'Courses go to an admin for a check before they are published.';
+  return {
+    to,
+    subject: 'Your instructor account is approved',
+    text: `${intro}\n\nOpen your instructor area:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'You are approved', intro, button: 'Create a course', link: r.link, note }),
+  };
+}
+
+/** Instructor application turned down: the admin's reason and where to fix and send it again. */
+export function instructorRejectedMail(to: string, r: { name: string; reason: string; link: string }): MailInput {
+  const rows: [string, string][] = [['Reason', r.reason]];
+  const intro = `Hi ${r.name}, your instructor application needs changes before we can approve it.`;
+  const note = 'Update your profile or documents, then send the application again from the same page.';
+  return {
+    to,
+    subject: 'Your instructor application needs changes',
+    text: `${intro}\n\n${textRows(rows)}\n\nUpdate your application:\n${r.link}\n\n${note}`,
+    html: layout({ heading: 'Your application needs changes', intro, rows, button: 'Update application', link: r.link, note }),
+  };
+}
+
 export const mailDay = day;

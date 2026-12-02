@@ -43,6 +43,9 @@ onMounted(async () => {
       <section class="panel pa-5 d-flex flex-column ga-4" aria-labelledby="na-h">
         <h2 id="na-h" class="h2">Needs attention</h2>
         <div class="attn">
+          <router-link to="/admin/instructors?approval=PENDING" class="callout" :class="{ warning: d.instructorsWaiting }">
+            <span class="flex-grow-1">Instructor applications to review</span><strong>{{ d.instructorsWaiting }}</strong>
+          </router-link>
           <router-link to="/admin/payments/review" class="callout" :class="{ warning: d.slipsWaiting }"><span class="flex-grow-1">Bank slips to review</span><strong>{{ d.slipsWaiting }}</strong></router-link>
           <router-link to="/admin/support" class="callout"><span class="flex-grow-1">Open support conversations</span><strong>{{ d.openSupport }}</strong></router-link>
         </div>

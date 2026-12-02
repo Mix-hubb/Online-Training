@@ -70,9 +70,43 @@ describe('email auth', () => {
     expect((await anon().post('/auth/verify-email').send({ token: tokenFrom(other, '/verify-email') })).status).toBe(400);
   });
 
-  it('a taken email cannot sign up again', async () => {
-    await signUp('taken@person.test');
-    expect((await signUp('taken@person.test')).status).toBe(409);
+  it('a verified email cannot sign up again', async () => {
+    const email = 'taken@person.test';
+    await signUp(email);
+    await anon().post('/auth/verify-email').send({ token: tokenFrom(email, '/verify-email') });
+    expect((await signUp(email)).status).toBe(409);
+  });
+
+  it('an unverified sign-up can register again: new name and password, a new link, the old link stops', async () => {
+    const email = 'again@person.test';
+    await signUp(email);
+    const oldLink = tokenFrom(email, '/verify-email');
+    const again = await anon().post('/auth/register').send({ name: 'Second Try', email, password: NEW_PW });
+    expect(again.status).toBe(201);
+    expect(again.body).toMatchObject({ email, mailSent: true });
+    expect(await prisma.user.count({ where: { email } })).toBe(1);
+    const newLink = tokenFrom(email, '/verify-email');
+    expect(newLink).not.toBe(oldLink);
+    expect((await anon().post('/auth/verify-email').send({ token: oldLink })).status).toBe(400);
+    const verified = await anon().post('/auth/verify-email').send({ token: newLink });
+    expect(verified.status).toBe(200);
+    expect(verified.body.user.name).toBe('Second Try');
+    expect((await anon().post('/auth/login').send({ email, password: PW })).status).toBe(401);
+    expect((await anon().post('/auth/login').send({ email, password: NEW_PW })).status).toBe(200);
+  });
+
+  it('Google, admin-made and banned accounts are never replaced by a sign-up', async () => {
+    const make = (email: string, data: object) =>
+      prisma.user.create({ data: { email, name: 'Keep', passwordHash: 'x', ...data } });
+    await make('google@person.test', { googleId: 'g-1' });
+    await make('staff@person.test', { role: 'INSTRUCTOR' });
+    await make('temp@person.test', { mustChangePassword: true });
+    await make('banned@person.test', { status: 'BANNED' });
+    for (const email of ['google@person.test', 'staff@person.test', 'temp@person.test', 'banned@person.test']) {
+      expect((await signUp(email)).status, email).toBe(409);
+      expect((await prisma.user.findUniqueOrThrow({ where: { email } })).name).toBe('Keep');
+    }
+    expect(sentMails).toHaveLength(0);
   });
 
   it('forgot password -> reset -> log in with the new password', async () => {

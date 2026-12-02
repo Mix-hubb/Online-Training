@@ -1,5 +1,5 @@
 // Auth routes (all roles, PARTNER included). Spec sections 3, 4, 15.9.
-//   POST /auth/register            { name, email, password } -> verify email sent
+//   POST /auth/register            { name, email, password } -> verify email sent (an unverified sign-up can register again)
 //   POST /auth/verify-email        { token }
 //   POST /auth/resend-verification { email }
 //   POST /auth/login               { email, password }
@@ -30,6 +30,7 @@ import { sendMailSafe, verifyEmailMail, resetPasswordMail, passwordChangedMail }
 import { clear, hit, isLimited } from '../../lib/rate-limit.js';
 import { requireAuth, setSessionCookie, clearSessionCookie } from '../../middleware/auth.js';
 import { decodeImage, fileInput } from '../../lib/attachments.js';
+import { notifyAdmins } from '../../lib/notify.js';
 import { optimizeImage } from '../../lib/images.js';
 import { storage } from '../../providers/storage/index.js';
 import crypto from 'node:crypto';
@@ -98,17 +99,31 @@ export async function sendVerify(user: User) {
   return sendMailSafe(verifyEmailMail(user.email, `${config.WEB_URL}/verify-email?token=${token}`));
 }
 
+/** Only a learner's own sign-up that was never verified: not Google, not banned, not an account an admin made. */
+function canSignUpAgain(u: User) {
+  return !u.emailVerifiedAt && !u.googleId && u.status === 'ACTIVE' && u.role === 'USER' && !u.mustChangePassword;
+}
+
 authRouter.post(
   '/register',
   h(async (req, res) => {
     limitIp('register', req.ip, 10, HOUR);
     const input = body(req, z.object({ name: z.string().trim().min(1).max(100), email, password }));
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
-    if (existing) throw new AppError('VALIDATION_FAILED', 409, 'An account with this email already exists');
-    const user = await prisma.user.create({
-      data: { name: input.name, email: input.email, passwordHash: await bcrypt.hash(input.password, 10) },
-    });
-    mailAllowed(user.email);
+    const passwordHash = await bcrypt.hash(input.password, 10);
+    let user: User;
+    if (!existing) {
+      user = await prisma.user.create({ data: { name: input.name, email: input.email, passwordHash } });
+      mailAllowed(user.email);
+    } else if (canSignUpAgain(existing)) {
+      // 2026-12-02: a sign-up that was never verified (e.g. the mail could not be sent) can start again:
+      // the new name and password replace the old ones and a new verify link goes out. Nobody could log in
+      // with the old password, and the account opens only from the mailbox.
+      user = await prisma.user.update({ where: { id: existing.id }, data: { name: input.name, passwordHash } });
+      if (!mailAllowed(user.email)) return void res.status(201).json({ ok: true, email: user.email, mailSent: true });
+    } else {
+      throw new AppError('VALIDATION_FAILED', 409, 'An account with this email already exists');
+    }
     // If the mail fails, the account still exists; the learner can use "Send the link again".
     const mailSent = await sendVerify(user);
     res.status(201).json({ ok: true, email: user.email, mailSent });
@@ -120,8 +135,14 @@ authRouter.post(
   h(async (req, res) => {
     const { token } = body(req, z.object({ token: z.string().min(10) }));
     const row = await useToken(token, 'VERIFY');
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: row.userId }, select: { emailVerifiedAt: true } });
     const user = await prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } });
     if (user.status === 'BANNED') throw new AppError('BANNED', 403);
+    // A new instructor application reaches the admins once its email is confirmed (no alerts for fake sign-ups).
+    if (!before.emailVerifiedAt && user.role === 'INSTRUCTOR') {
+      const prof = await prisma.instructorProfile.findUnique({ where: { userId: user.id }, select: { status: true } });
+      if (prof?.status === 'PENDING') await notifyAdmins(`New instructor application from ${user.name}. Check the documents.`, `/admin/instructors/${user.id}`);
+    }
     setSessionCookie(res, user.id);
     res.json({ user: await toMe(user) });
   }),

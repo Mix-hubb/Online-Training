@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
+import { notifyAdmins } from '../../lib/notify.js';
 import { body, email, password } from '../../lib/validate.js';
 import { hit } from '../../lib/rate-limit.js';
 import { writeAudit } from '../../lib/audit.js';
@@ -77,6 +78,7 @@ instructorProfileRouter.put(
       data: { ...input, ...(resubmit ? { status: 'PENDING', submittedAt: new Date(), rejectReason: null } : {}) },
     });
     await writeAudit(req.user!.id, resubmit ? 'instructor.resubmit' : 'instructor.profile_update', 'InstructorProfile', before.userId);
+    if (resubmit) await notifyAdmins(`${req.user!.name} sent the instructor application again.`, `/admin/instructors/${before.userId}`);
     res.json(await profileView(await loadProfile(before.userId)));
   }),
 );
