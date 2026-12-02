@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Public certificate verification: /certificates/:number (spec 6.7). The owner also gets a PDF download.
+// Public certificate verification: /certificates/:number (spec 6.7). Shows a picture of the real
+// certificate; the owner also gets a PDF download.
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import * as certApi from '@/api/certificates';
@@ -15,6 +16,7 @@ const number = String(route.params.number ?? '');
 const blank = !number;
 const cert = ref<CertificateVerify | null>(null);
 const missing = ref(false);
+const picture = ref<'loading' | 'ok' | 'failed'>('loading');
 const ownId = ref<string | null>(null);
 const query = ref('');
 
@@ -71,15 +73,17 @@ function check() {
         <div><dt>Certificate number</dt><dd class="mono">{{ cert.number }}</dd></div>
       </dl>
 
-      <div class="paper" aria-hidden="true">
-        <span class="p-brand">Online Training</span>
-        <span class="p-head">Certificate of Completion</span>
-        <span class="p-small">This certifies that</span>
-        <span class="p-name">{{ cert.name }}</span>
-        <span class="p-small">has successfully completed the course</span>
-        <span class="p-course">{{ cert.course }}</span>
-        <span class="p-small mt-3">Certificate no. {{ cert.number }} · {{ date(cert.issuedAt) }}</span>
-      </div>
+      <p v-if="picture === 'failed'" class="callout ma-0">The picture of the certificate could not be loaded. The details above are still correct.</p>
+      <a v-else :href="certApi.imageUrl(cert.number)" target="_blank" rel="noopener" title="Open the full-size picture" class="paper" :class="{ wait: picture === 'loading' }">
+        <img
+          :src="certApi.imageUrl(cert.number)"
+          :alt="`Certificate ${cert.number}: ${cert.name} completed ${cert.course}`"
+          width="1682"
+          height="1190"
+          @load="picture = 'ok'"
+          @error="picture = 'failed'"
+        />
+      </a>
     </template>
   </div>
 </template>
@@ -151,42 +155,20 @@ function check() {
   color: var(--ot-accent-strong);
 }
 .paper {
+  display: block;
   border-radius: var(--ot-radius-card);
   border: 1px solid var(--ot-border);
-  border-top: 4px solid var(--ot-accent);
   background: var(--ot-raised);
-  padding: 40px 32px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  text-align: center;
-  aspect-ratio: 297 / 210;
   box-shadow: var(--ot-shadow-card);
+  overflow: hidden;
 }
-.p-brand {
-  font-size: 12px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ot-accent);
-  font-weight: 600;
+.paper img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.p-head {
-  font-size: 34px;
-  font-weight: 600;
-}
-.p-name {
-  font-size: 28px;
-  font-weight: 600;
-}
-.p-course {
-  font-size: 18px;
-  font-weight: 600;
-}
-.p-small {
-  font-size: 14px;
-  color: var(--ot-muted);
+.paper.wait img {
+  opacity: 0;
 }
 .notfound {
   padding: 48px 32px;
@@ -237,16 +219,5 @@ function check() {
 .nf-input:focus {
   outline: 2px solid var(--ot-accent);
   outline-offset: -1px;
-}
-@media (max-width: 600px) {
-  .p-head {
-    font-size: 24px;
-  }
-  .p-name {
-    font-size: 21px;
-  }
-  .paper {
-    aspect-ratio: auto;
-  }
 }
 </style>

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { as, completeAllLessons, enroll, makeCourse, makeUser, optionIds, resetDb } from './helpers.js';
+import sharp from 'sharp';
+import { PUBLIC_CACHE } from '../src/lib/cache.js';
+import { anon, as, completeAllLessons, enroll, makeCourse, makeUser, optionIds, resetDb } from './helpers.js';
 
 describe('answer review rule', () => {
   beforeEach(resetDb);
@@ -50,5 +52,17 @@ describe('answer review rule', () => {
     expect(verify.body.valid).toBe(true);
     const pdf = await as(u.id).get(`/me/certificates/${certs.body[0].id}/pdf`);
     expect(pdf.headers['content-type']).toContain('application/pdf');
+
+    // Anyone with the number sees the picture, but only the owner gets the PDF file.
+    const pic = await anon().get(`/certificates/${certs.body[0].number}/image`);
+    expect(pic.status).toBe(200);
+    expect(pic.headers['cache-control']).toBe(PUBLIC_CACHE);
+    expect(await sharp(pic.body).metadata()).toMatchObject({ format: 'webp', width: 1682, height: 1190 });
+    const missing = await anon().get('/certificates/OT-2000-000001/image');
+    expect(missing.status).toBe(404);
+    expect(missing.headers['cache-control']).toContain('no-store');
+    expect((await anon().get(`/me/certificates/${certs.body[0].id}/pdf`)).status).toBe(401);
+    const other = await makeUser();
+    expect((await as(other.id).get(`/me/certificates/${certs.body[0].id}/pdf`)).status).toBe(404);
   });
 });

@@ -15,6 +15,7 @@
   },
   "//": "If the existing api starter already has a package.json, keep the starter's and only add what is missing.",
   "dependencies": {
+    "@hyzyla/pdfium": "3.0.0",
     "@prisma/client": "^6.8.2",
     "bcryptjs": "^3.0.2",
     "compression": "^1.8.2",

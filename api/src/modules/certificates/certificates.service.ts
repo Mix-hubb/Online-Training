@@ -2,6 +2,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma, type Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { config } from '../../config.js';
+import type { CertificatePdfInput } from './certificate-pdf.js';
 
 export function formatCertNumber(year: number, seq: number) {
   return `OT-${year}-${String(seq).padStart(6, '0')}`;
@@ -42,16 +44,24 @@ export async function verifyCertificate(number: string) {
   };
 }
 
-export async function loadForPdf(id: string, userId: string, isAdmin: boolean) {
+/** Everything printed on a certificate. viewer: only its owner or an admin (PDF); without it: anyone (public picture). */
+export async function loadForPrint(where: { id: string } | { number: string }, viewer?: { id: string; role: string }): Promise<CertificatePdfInput> {
   const c = await prisma.certificate.findUnique({
-    where: { id },
-    include: { enrollment: { include: { user: true, course: true } } },
+    where,
+    include: { enrollment: { include: { user: { select: { name: true } }, course: { select: { title: true } } } } },
   });
-  if (!c || (!isAdmin && c.enrollment.userId !== userId)) throw new AppError('NOT_FOUND', 404);
+  if (!c || (viewer && viewer.role !== 'ADMIN' && c.enrollment.userId !== viewer.id)) throw new AppError('NOT_FOUND', 404);
   const template =
     (await prisma.certificateTemplate.findUnique({ where: { id: 1 } })) ??
     (await prisma.certificateTemplate.create({ data: { id: 1 } }));
-  return { cert: c, template };
+  return {
+    number: c.number,
+    learnerName: c.enrollment.user.name,
+    courseTitle: c.enrollment.course.title,
+    issuedAt: c.issuedAt,
+    verifyUrl: `${config.WEB_URL}/certificates/${c.number}`,
+    template,
+  };
 }
 
 export type { Prisma };

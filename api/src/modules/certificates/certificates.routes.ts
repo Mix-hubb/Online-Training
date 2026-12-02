@@ -1,19 +1,29 @@
 // Certificates.
 //   GET /certificates/:number       (public verify: name, course, date, valid)
+//   GET /certificates/:number/image (public: the real certificate as a WebP picture)
 //   GET /me/certificates            (my certificates)
 //   GET /me/certificates/:id/pdf    (owner or admin; generated on request)
 import { Router } from 'express';
 import { prisma } from '../../db.js';
-import { config } from '../../config.js';
 import { h } from '../../lib/async.js';
-import { cachePublic } from '../../lib/cache.js';
+import { cachePublic, PUBLIC_CACHE } from '../../lib/cache.js';
 import { requireAuth } from '../../middleware/auth.js';
-import { loadForPdf, verifyCertificate } from './certificates.service.js';
+import { loadForPrint, verifyCertificate } from './certificates.service.js';
 import { renderCertificatePdf } from './certificate-pdf.js';
+import { certificateImage } from './certificate-image.js';
 
 export const certificatesRouter = Router();
 
 certificatesRouter.get('/certificates/:number', cachePublic, h(async (req, res) => res.json(await verifyCertificate(req.params.number))));
+
+certificatesRouter.get(
+  '/certificates/:number/image',
+  h(async (req, res) => {
+    const image = await certificateImage(await loadForPrint({ number: req.params.number }));
+    res.setHeader('Cache-Control', PUBLIC_CACHE);
+    res.type('image/webp').send(image);
+  }),
+);
 
 certificatesRouter.get(
   '/me/certificates',
@@ -32,17 +42,10 @@ certificatesRouter.get(
   '/me/certificates/:id/pdf',
   requireAuth,
   h(async (req, res) => {
-    const { cert, template } = await loadForPdf(req.params.id, req.user!.id, req.user!.role === 'ADMIN');
-    const pdf = await renderCertificatePdf({
-      number: cert.number,
-      learnerName: cert.enrollment.user.name,
-      courseTitle: cert.enrollment.course.title,
-      issuedAt: cert.issuedAt,
-      verifyUrl: `${config.WEB_URL}/certificates/${cert.number}`,
-      template,
-    });
+    const input = await loadForPrint({ id: req.params.id }, req.user!);
+    const pdf = await renderCertificatePdf(input);
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="${cert.number}.pdf"`);
+    res.setHeader('Content-Disposition', `attachment; filename="${input.number}.pdf"`);
     res.send(Buffer.from(pdf));
   }),
 );
