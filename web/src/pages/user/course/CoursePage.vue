@@ -2,7 +2,7 @@
 // Course detail (spec 6.2): hero, intro video, outcomes, lessons, final test info, purchase card with states:
 //   free -> Enrol; enrolled -> Continue; paid -> payment methods; pending bank / USDT slip -> continue transfer;
 //   logged out -> Log in to enrol; partner -> no purchase.
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LessonOutline from '@/components/course/LessonOutline.vue';
 import PaymentMethodPicker from '@/components/course/PaymentMethodPicker.vue';
@@ -11,6 +11,7 @@ import * as catalog from '@/api/catalog';
 import * as learning from '@/api/learning';
 import * as payments from '@/api/payments';
 import { ApiError, errorMessage } from '@/api/client';
+import { useHls } from '@/composables/useHls';
 import { useAuthStore } from '@/stores/auth';
 import type { CourseDetail, Currency, PayMethod } from '@/types';
 import { duration, levelLabel, money, plural, priceLabel, transferPath } from '@/utils/format';
@@ -27,8 +28,11 @@ const notFound = ref(false);
 const method = ref<string | null>(null);
 const busy = ref(false);
 const err = ref('');
-const introUrl = ref<string | null>(null);
+const introVideo = ref<HTMLVideoElement | null>(null);
 const introOpen = ref(false);
+const introBusy = ref(false);
+const introFailed = ref(false);
+const { load: loadIntro, error: introError } = useHls(introVideo);
 
 async function load() {
   try {
@@ -111,9 +115,25 @@ async function refreshRating() {
   course.value!.rating = c.rating;
 }
 
+/** Plays the introduction inside the cover box. A failure brings the cover and play button back, to try again. */
 async function playIntro() {
-  if (!introUrl.value) introUrl.value = (await catalog.introVideo(course.value!.slug)).url;
-  introOpen.value = true;
+  if (introBusy.value) return;
+  introBusy.value = true;
+  introFailed.value = false;
+  introError.value = null;
+  introOpen.value = false;
+  try {
+    const { url } = await catalog.introVideo(course.value!.slug);
+    introOpen.value = true;
+    await nextTick();
+    introVideo.value?.focus({ preventScroll: true });
+    await loadIntro(url, 0, [], true);
+  } catch {
+    introOpen.value = false;
+    introFailed.value = true;
+  } finally {
+    introBusy.value = false;
+  }
 }
 </script>
 
@@ -149,11 +169,17 @@ async function playIntro() {
         </header>
 
         <div class="media">
-          <CourseCover class="cover-fill" :image-url="course.thumbnailUrl" :topic="course.category?.name" :title="course.title" size="lg" label />
-          <button v-if="course.hasIntroVideo" type="button" class="play" aria-label="Play course introduction" @click="playIntro">
-            <v-icon icon="mdi-play" size="32" />
-          </button>
-          <span v-if="course.hasIntroVideo" class="media-label">Course introduction</span>
+          <video v-if="introOpen && !introError" ref="introVideo" class="intro" controls playsinline controlslist="nodownload" aria-label="Course introduction" @contextmenu.prevent />
+          <template v-else>
+            <CourseCover class="cover-fill" :image-url="course.thumbnailUrl" :topic="course.category?.name" :title="course.title" size="lg" label />
+            <template v-if="course.hasIntroVideo">
+              <button type="button" class="play" aria-label="Play course introduction" :aria-busy="introBusy" @click="playIntro">
+                <v-progress-circular v-if="introBusy" indeterminate size="28" width="3" />
+                <v-icon v-else icon="mdi-play" size="32" />
+              </button>
+              <span class="media-label" role="status">{{ introFailed || introError ? 'The introduction is not available right now. Please try again later.' : 'Course introduction' }}</span>
+            </template>
+          </template>
         </div>
 
         <section v-if="course.outcomes.length" class="panel pad" aria-labelledby="learn-h">
@@ -257,12 +283,6 @@ async function playIntro() {
         </ul>
       </aside>
     </div>
-
-    <v-dialog v-model="introOpen" max-width="960">
-      <v-card color="black">
-        <video v-if="introUrl && introOpen" :src="introUrl" controls autoplay style="width: 100%; display: block" />
-      </v-card>
-    </v-dialog>
   </div>
 </template>
 
@@ -345,6 +365,14 @@ h2 {
 .cover-fill {
   position: absolute;
   inset: 0;
+}
+.intro {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: var(--ot-video-bg);
 }
 .play {
   position: relative;
