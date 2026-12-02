@@ -22,6 +22,7 @@ import { storage } from '../src/providers/storage/index.js';
 const files = new Map<string, { body: Buffer; type: string }>();
 const calls: { method: string; url: string; key: string }[] = [];
 let streamStatus = 3;
+let duringStatus: (() => Promise<unknown>) | null = null;
 const realFetch = globalThis.fetch;
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -39,6 +40,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return f ? new Response(new Uint8Array(f.body), { status: 200, headers: { 'content-type': 'application/octet-stream' } }) : new Response(null, { status: 404 });
   }
   if (url.startsWith('https://video.bunnycdn.com/library/123/videos/')) {
+    if (url.endsWith('/gone')) return new Response(null, { status: 404 });
+    await duringStatus?.();
     return Response.json({ status: streamStatus, length: 321, height: 1080, availableResolutions: '720p,1080p' });
   }
   return realFetch(input, init);
@@ -103,6 +106,37 @@ describe('Bunny Stream webhook', () => {
     expect(after.videoStatus).toBe('READY');
     expect(after.durationSec).toBe(321);
     expect(after.renditions.filter((x) => x.ready).map((x) => x.height).sort()).toEqual([1080, 720]);
+  });
+
+  it('the background check turns finished videos ready without a webhook, and skips a deleted one', async () => {
+    const { sweepProcessingVideos } = await import('../src/modules/video/status-sweep.js');
+    const course = await makeCourse({ lessons: 3 });
+    const [gone, done, empty] = course.lessons;
+    await prisma.lesson.update({ where: { id: gone.id }, data: { bunnyVideoId: 'gone', videoStatus: 'PROCESSING' } });
+    await prisma.lesson.update({ where: { id: done.id }, data: { bunnyVideoId: 'vid-2', videoStatus: 'PROCESSING' } });
+    await prisma.lesson.update({ where: { id: empty.id }, data: { bunnyVideoId: null, videoStatus: 'PROCESSING' } });
+    const status = async (id: string) => (await prisma.lesson.findUniqueOrThrow({ where: { id } })).videoStatus;
+
+    streamStatus = 3;
+    await sweepProcessingVideos();
+    expect(await status(done.id)).toBe('PROCESSING');
+
+    streamStatus = 4;
+    await sweepProcessingVideos();
+    expect(await status(done.id)).toBe('READY');
+    expect(await status(gone.id)).toBe('PROCESSING');
+    expect(await status(empty.id)).toBe('PROCESSING');
+  });
+
+  it('a video replaced during the check is not marked ready by the old one', async () => {
+    const { sweepProcessingVideos } = await import('../src/modules/video/status-sweep.js');
+    const course = await makeCourse({ lessons: 1 });
+    const id = course.lessons[0].id;
+    await prisma.lesson.update({ where: { id }, data: { bunnyVideoId: 'old', videoStatus: 'PROCESSING' } });
+    streamStatus = 4;
+    duringStatus = () => prisma.lesson.update({ where: { id }, data: { bunnyVideoId: 'new' } });
+    await sweepProcessingVideos().finally(() => (duringStatus = null));
+    expect(await prisma.lesson.findUniqueOrThrow({ where: { id } })).toMatchObject({ bunnyVideoId: 'new', videoStatus: 'PROCESSING' });
   });
 
   it('playback links use the stream pull zone host and a directory token', async () => {

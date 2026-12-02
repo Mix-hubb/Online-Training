@@ -172,7 +172,7 @@ it exists): upload them again to move them. After that the Volume is no longer n
    - `BUNNY_STREAM_API_KEY` = **API Key**
    - `BUNNY_CDN_HOSTNAME` = **CDN Hostname**, e.g. `vz-xxxxxxxx-xxx.b-cdn.net`
    - **Webhook URL** = `https://api.<your-domain>/bunny/webhook` (lessons switch to "ready" by themselves
-     when encoding finishes)
+     when encoding finishes; without it the api notices within about a minute)
 4. **Security** tab: turn on **CDN token authentication** and copy its key → `BUNNY_STREAM_TOKEN_KEY`.
    Videos then play only through the short links the api gives to enrolled learners.
    Leave **Allowed domains** empty, or list the web address (`www.<your-domain>`).
@@ -218,7 +218,7 @@ Changes made in the admin (course text, banners, categories) reach visitors with
   Redeploy re-uses the old settings).
 - `Invalid environment` in the api log: a required variable is missing (see the table in step 2).
 - `Bunny is partly set up. Also set: ...` in the api log: add the variables it lists (step 7), or remove the group.
-- Video stays "processing": the Webhook URL is missing in the Stream library, or Bunny is still encoding.
+- Video stays "processing": Bunny is still encoding (the api asks every minute), or the video was deleted at Bunny: use Replace video.
   A video that never plays (403): `BUNNY_STREAM_TOKEN_KEY` is not the CDN token authentication key of that library.
 - `Environment variable not found: DIRECT_URL` during the pre-deploy step: add `DIRECT_URL`.
 - `prepared statement "s0" already exists` (Supabase): `DATABASE_URL` is the Transaction pooler without

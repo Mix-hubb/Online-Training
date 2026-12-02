@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// Lessons: add, edit, delete, reorder, upload video, check processing status and renditions.
+// Lessons: add, edit, delete, reorder, upload video. While a video is processing the page asks for its status
+// every 15 s and shows Ready by itself (the api also checks in the background, so it can be closed).
 // Reorder (2026-11-26): drag a lesson by its grip (or focus the grip and press the up / down arrow keys).
 // Touch screens cannot drag this way, so there the grip is replaced by up / down buttons (CSS: pointer: coarse).
 // The list moves at once on screen; the new order is saved in the background, one save at a time so the last
 // order wins. If a save fails the error shows and the list is reloaded from the server.
-import { nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import VideoUpload from '@/components/admin/VideoUpload.vue';
@@ -125,6 +126,21 @@ async function checkStatus(l: AdminLesson) {
   await api.videoStatus(l.id).catch(() => undefined);
   emit('changed');
 }
+const processing = computed(() => list.value.filter((l) => l.bunnyVideoId && l.videoStatus === 'PROCESSING'));
+let poll: ReturnType<typeof setTimeout> | undefined;
+let gone = false;
+async function pollStatus() {
+  if (!document.hidden && processing.value.length) {
+    const now = await Promise.all(processing.value.map((l) => api.videoStatus(l.id).catch(() => null)));
+    if (!gone && now.some((r) => r?.status === 'READY' || r?.status === 'FAILED')) emit('changed');
+  }
+  if (!gone) poll = setTimeout(pollStatus, 15_000);
+}
+onMounted(pollStatus);
+onBeforeUnmount(() => {
+  gone = true;
+  clearTimeout(poll);
+});
 const tone = (s: string) => (s === 'READY' ? 'success' : s === 'FAILED' ? 'danger' : 'warning');
 const vLabel = (s: string) => (s === 'READY' ? 'Ready' : s === 'FAILED' ? 'Failed, re-upload' : 'Processing');
 const h = (x: number) => (x >= 2160 ? '4K' : `${x}p`);
@@ -137,6 +153,7 @@ const h = (x: number) => (x >= 2160 ? '4K' : `${x}p`);
       <p class="ma-0 text-body-2 text-muted">Learners watch lessons in this order. Each one needs 90% watched before the next one opens. <span class="hint-mouse">Drag a lesson by its handle to move it.</span><span class="hint-touch">Use the arrows to move a lesson.</span></p>
       <v-btn color="primary" @click="openNew">+ Add lesson</v-btn>
     </div>
+    <p v-if="processing.length" class="ma-0 text-body-2 text-muted" role="status">Videos are being processed. They turn Ready by themselves, so you can leave this page.</p>
     <div v-if="!list.length" class="panel pa-10 text-center text-body-2 text-muted">No lessons yet. Add the first lesson, then upload its video.</div>
     <TransitionGroup v-else tag="ol" name="reorder" class="lessons">
       <li
@@ -185,7 +202,6 @@ const h = (x: number) => (x >= 2160 ? '4K' : `${x}p`);
         <span class="time mono">{{ l.bunnyVideoId && l.durationSec ? duration(l.durationSec) : '--:--' }}</span>
         <span class="acts">
           <VideoUpload :init="() => api.uploadInit(l.id)" :label="l.bunnyVideoId ? 'Replace video' : 'Upload video'" @uploaded="checkStatus(l)" />
-          <button v-if="l.bunnyVideoId && l.videoStatus === 'PROCESSING'" type="button" class="row-link" @click="checkStatus(l)">Check status</button>
           <button type="button" class="row-link" @click="openEdit(l)">Edit</button>
           <button type="button" class="row-link danger" @click="del = l">Remove</button>
         </span>

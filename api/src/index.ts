@@ -5,6 +5,7 @@
 // a rejected promise nobody handled is only logged (Express already turns route errors into 500s).
 import { createApp } from './app.js';
 import { prisma } from './db.js';
+import { startVideoSweep } from './modules/video/status-sweep.js';
 
 const port = Number(process.env.PORT ?? 4000);
 
@@ -12,11 +13,14 @@ const server = createApp().listen(port, () => {
   console.log(`API listening on :${port}`);
 });
 
+const stopVideoSweep = startVideoSweep();
+
 let closing = false;
 function shutdown(reason: string, code = 0) {
   if (closing) return;
   closing = true;
   console.log(`Shutting down (${reason})`);
+  stopVideoSweep();
   const force = setTimeout(() => process.exit(code), 10_000);
   force.unref();
   server.close(() => {

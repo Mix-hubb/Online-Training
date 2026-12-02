@@ -134,7 +134,7 @@ lessonsAdminRouter.get(
   }),
 );
 
-/** Asks the video provider for a lesson's status and saves it (admin page poll and the Bunny webhook). */
+/** Asks the video provider for a lesson's status and saves it (lessons page, Bunny webhook, background check). */
 export async function syncVideoStatus(lessonId: string) {
   const lesson = await prisma.lesson.findUniqueOrThrow({ where: { id: lessonId }, include: { course: true } });
   const info = await video.getStatus(lesson.bunnyVideoId!);
@@ -142,7 +142,8 @@ export async function syncVideoStatus(lessonId: string) {
   const heights = allowedRenditions(sourceHeight, lesson.course.allow4k);
   await prisma.$transaction([
     prisma.lesson.update({
-      where: { id: lesson.id },
+      // Same video only: if it was replaced while we asked, this throws and nothing is saved about the old one.
+      where: { id: lesson.id, bunnyVideoId: lesson.bunnyVideoId },
       data: {
         videoStatus: info.status,
         ...(info.durationSec ? { durationSec: info.durationSec } : {}),

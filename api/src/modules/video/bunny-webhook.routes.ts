@@ -1,5 +1,5 @@
 // Bunny Stream webhook (2026-11-25): Bunny calls it when a video changes state (encoded, failed...).
-// Without it a lesson stays "processing" until an admin opens the lesson page again.
+// Without it a lesson turns ready at the next background check instead (status-sweep.ts, every minute).
 //   POST /bunny/webhook   { VideoLibraryId, VideoGuid, Status }
 // The body is not trusted: it only says WHICH video to check; the status itself is read back from Bunny's API.
 import { Router } from 'express';
