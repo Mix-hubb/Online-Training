@@ -33,7 +33,7 @@ dashboardRouter.get(
       prisma.course.count({ where: { status: 'PUBLISHED' } }),
       prisma.course.count({ where: { status: 'DRAFT' } }),
       prisma.user.count({ where: { role: 'USER' } }),
-      prisma.enrollment.count(),
+      prisma.enrollment.count({ where: { suspendedAt: null } }),
       salesThisMonth(tz),
       prisma.quizAttempt.count({ where: { status: 'PENDING_REVIEW' } }),
       prisma.paymentSlip.count({ where: { status: 'PENDING' } }),

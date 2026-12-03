@@ -5,7 +5,7 @@ export async function courseLearners(courseId: string) {
   const [lessonCount, enrollments] = await Promise.all([
     prisma.lesson.count({ where: { courseId } }),
     prisma.enrollment.findMany({
-      where: { courseId },
+      where: { courseId, suspendedAt: null },
       orderBy: { enrolledAt: 'desc' },
       include: {
         user: { select: { id: true, name: true, email: true, avatarUrl: true } },
@@ -39,7 +39,7 @@ export async function courseLearners(courseId: string) {
 /** Grading queue rows (PENDING_REVIEW). Pass courseIds to limit to an instructor's courses. */
 export async function gradingQueue(courseIds?: string[]) {
   const rows = await prisma.quizAttempt.findMany({
-    where: { status: 'PENDING_REVIEW', ...(courseIds ? { quiz: { courseId: { in: courseIds } } } : {}) },
+    where: { status: 'PENDING_REVIEW', enrollment: { suspendedAt: null }, ...(courseIds ? { quiz: { courseId: { in: courseIds } } } : {}) },
     orderBy: { submittedAt: 'asc' },
     include: {
       enrollment: { include: { user: { select: { id: true, name: true, email: true } } } },

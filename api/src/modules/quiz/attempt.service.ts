@@ -21,6 +21,7 @@ export function isExpired(a: Pick<QuizAttempt, 'startedAt'>, timeLimitMin: numbe
 async function loadOwnAttempt(userId: string, attemptId: string) {
   const a = await prisma.quizAttempt.findUnique({ where: { id: attemptId }, include: { ...attemptInclude, enrollment: true } });
   if (!a || a.enrollment.userId !== userId) throw new AppError('NOT_FOUND', 404);
+  if (a.enrollment.suspendedAt) throw new AppError('NOT_ENROLLED', 403);
   return a;
 }
 
@@ -47,7 +48,7 @@ export async function quizOverview(userId: string, courseId: string) {
   // Independent reads in one round (attempts are found through the enrollment's user + course), then the
   // lessons done in the enrollment's current cycle. The errors are checked in the same order as before.
   const [e, quiz, lessons, attempts] = await Promise.all([
-    prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } }),
+    prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } }),
     prisma.quiz.findUnique({ where: { courseId }, include: { _count: { select: { questions: true } } } }),
     prisma.lesson.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: { id: true } }),
     prisma.quizAttempt.findMany({ where: { enrollment: { userId, courseId } }, orderBy: { startedAt: 'desc' } }),
@@ -83,7 +84,7 @@ export async function quizOverview(userId: string, courseId: string) {
 }
 
 export async function startAttempt(userId: string, courseId: string) {
-  const e = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
+  const e = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } });
   if (!e) throw new AppError('NOT_ENROLLED', 403);
   if (e.status === 'COMPLETED') throw new AppError('QUIZ_LOCKED', 403, 'You already passed this test');
   const quiz = await prisma.quiz.findUnique({ where: { courseId }, include: { _count: { select: { questions: true } } } });

@@ -19,7 +19,7 @@ async function myCourses(userId: string) {
   const ids = await myCourseIds(userId);
   const courses = await prisma.course.findMany({
     where: { id: { in: ids } },
-    include: { _count: { select: { enrollments: true, lessons: true } }, owner: { select: { id: true, name: true } } },
+    include: { _count: { select: { enrollments: { where: { suspendedAt: null } }, lessons: true } }, owner: { select: { id: true, name: true } } },
     orderBy: { title: 'asc' },
   });
   return courses.map((c) => ({

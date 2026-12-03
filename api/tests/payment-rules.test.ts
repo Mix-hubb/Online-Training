@@ -33,7 +33,7 @@ describe('payments', () => {
     const o = (await as(u.id).post(`/courses/${c.id}/checkout/bank-transfer`)).body.order;
     await as(u.id).post(`/orders/${o.id}/slip`).send(slip);
     await prisma.order.update({ where: { id: o.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    expect((await as(u.id).post(`/courses/${c.id}/checkout/bank-transfer`)).body.order.id).toBe(o.id);
+    expect((await as(u.id).get(`/orders/${o.id}`)).body).toMatchObject({ status: 'AWAITING_SLIP' });
     await as(admin.id).post(`/admin/payments/${o.id}/reject`).send({ reason: 'Blurry' });
     expect((await as(u.id).post(`/orders/${o.id}/slip`).send(slip)).status).toBe(201);
   });
@@ -45,7 +45,7 @@ describe('payments', () => {
     await as(u.id).post(`/orders/${o.id}/slip`).send(slip);
     const card = await as(u.id).post(`/courses/${c.id}/checkout`).send({ method: 'card', currency: 'usd' });
     expect(card.status).toBe(409);
-    expect(card.body.error.message).toContain('being checked');
+    expect(card.body.error.code).toBe('ALREADY_ENROLLED');
   });
 
   it('a second payment is recorded without shares and reported to the admins; open transfers close', async () => {

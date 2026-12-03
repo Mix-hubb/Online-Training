@@ -43,7 +43,7 @@ chatRouter.post(
     const user = req.user!;
     const { subject } = body(req, newThread.passthrough());
     const msg = body(req, messageBody);
-    const enrolled = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId: user.id, courseId: req.params.id } } });
+    const enrolled = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId: user.id, courseId: req.params.id }, suspendedAt: null } });
     if (!enrolled) throw new AppError('NOT_ENROLLED', 403);
     const thread = await prisma.supportThread.create({ data: { type: 'COURSE', userId: user.id, courseId: req.params.id, subject } });
     await postMessage(user, thread, 'learner', msg);

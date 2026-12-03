@@ -1,7 +1,9 @@
 // Bank-transfer and USDT slip review. Spec 15.6. Approve and reject each run once (SLIP_ALREADY_REVIEWED).
 //   GET  /admin/payments/review?status=PENDING|APPROVED|REJECTED   (alreadyPaid: the learner has another PAID order for the course)
-//   POST /admin/payments/:orderId/approve           -> markOrderPaid (enrollment + ledger + receipt mail)
-//   POST /admin/payments/:orderId/reject  { reason } -> learner notified and mailed, can upload a new slip
+// The course is already open for the learner from the slip upload (2026-12-03); this is the check afterwards.
+//   POST /admin/payments/:orderId/approve           money arrived -> markOrderPaid (sale + ledger + receipt mail)
+//   POST /admin/payments/:orderId/reject  { reason, ban? } -> course closed (progress kept), learner notified and mailed,
+//        a new slip opens it again. ban: true also bans the account (fake slip), without a mail.
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
@@ -12,6 +14,8 @@ import { writeAudit } from '../../lib/audit.js';
 import { notify } from '../../lib/notify.js';
 import { markOrderPaid } from '../../lib/order-paid.js';
 import { mailAddressOf, mailAfterCommit, transactionWithMail } from '../../lib/mail-outbox.js';
+import { lockPurchase, suspendEnrollment } from '../learning/suspend.service.js';
+import { setStatus } from './users.routes.js';
 import { TRANSFER_TTL_MS, closeStripeSessions } from '../payments/open-orders.js';
 import { transferAmount, transferPage } from '../payments/usdt-wallet.js';
 import { slipRejectedMail } from '../../mail.js';
@@ -71,7 +75,10 @@ paymentReviewAdminRouter.post(
   '/payments/:orderId/approve',
   h(async (req, res) => {
     const orderId = req.params.orderId;
+    const o = await prisma.order.findUnique({ where: { id: orderId }, select: { userId: true, courseId: true } });
+    if (!o) throw new AppError('NOT_FOUND', 404);
     await transactionWithMail(async (tx) => {
+      await lockPurchase(tx, o.userId, o.courseId);
       const slip = await tx.paymentSlip.findFirst({ where: { orderId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
       if (!slip) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const flipped = await tx.paymentSlip.updateMany({
@@ -82,7 +89,6 @@ paymentReviewAdminRouter.post(
       await markOrderPaid(orderId, {}, tx);
       await writeAudit(req.user!.id, 'payment_slip.approve', 'Order', orderId, { slipId: slip.id }, tx);
     });
-    const o = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { userId: true, courseId: true } });
     void closeStripeSessions(o.userId, o.courseId);
     res.json({ ok: true });
   }),
@@ -91,9 +97,12 @@ paymentReviewAdminRouter.post(
 paymentReviewAdminRouter.post(
   '/payments/:orderId/reject',
   h(async (req, res) => {
-    const { reason } = body(req, z.object({ reason: z.string().trim().min(1).max(500) }));
+    const { reason, ban } = body(req, z.object({ reason: z.string().trim().min(1).max(500), ban: z.boolean().default(false) }));
     const orderId = req.params.orderId;
-    const order = await transactionWithMail(async (tx) => {
+    const closed = await transactionWithMail(async (tx) => {
+      const target = await tx.order.findUnique({ where: { id: orderId }, select: { userId: true, courseId: true } });
+      if (!target) throw new AppError('NOT_FOUND', 404);
+      await lockPurchase(tx, target.userId, target.courseId);
       const slip = await tx.paymentSlip.findFirst({ where: { orderId, status: 'PENDING' }, orderBy: { createdAt: 'desc' } });
       if (!slip) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       const flipped = await tx.paymentSlip.updateMany({
@@ -103,16 +112,18 @@ paymentReviewAdminRouter.post(
       if (flipped.count === 0) throw new AppError('SLIP_ALREADY_REVIEWED', 409);
       // Time to send a new slip, even when the order's own 7 days are over.
       const o = await tx.order.update({ where: { id: orderId }, data: { expiresAt: new Date(Date.now() + TRANSFER_TTL_MS) }, include: { course: true } });
+      const courseClosed = await suspendEnrollment(tx, o.userId, o.courseId);
+      if (ban) await setStatus(req.user!.id, o.userId, 'BANNED', tx); // before the mail: banned accounts get none
       const page = transferPage(o);
-      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted: ${reason}`, page, tx);
+      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted${courseClosed ? ', so the course is closed until you send a correct one' : ''}. Reason: ${reason}`, page, tx);
       const to = await mailAddressOf(tx, o.userId);
       if (to) {
         const link = `${config.WEB_URL}${page}`;
-        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: transferAmount(o), reason, link }));
+        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: transferAmount(o), reason, link, courseClosed }));
       }
-      await writeAudit(req.user!.id, 'payment_slip.reject', 'Order', orderId, { slipId: slip.id, reason }, tx);
-      return o;
+      await writeAudit(req.user!.id, 'payment_slip.reject', 'Order', orderId, { slipId: slip.id, reason, courseClosed }, tx);
+      return courseClosed;
     });
-    res.json({ ok: true, orderId: order.id });
+    res.json({ ok: true, orderId, courseClosed: closed });
   }),
 );

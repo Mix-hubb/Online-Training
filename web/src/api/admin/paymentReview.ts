@@ -26,4 +26,5 @@ export interface SlipRow {
 }
 export const list = (status: 'PENDING' | 'APPROVED' | 'REJECTED' = 'PENDING') => get<SlipRow[]>('/admin/payments/review', { status });
 export const approve = (orderId: string) => post(`/admin/payments/${orderId}/approve`);
-export const reject = (orderId: string, reason: string) => post(`/admin/payments/${orderId}/reject`, { reason });
+/** Closes the course for the learner (ban: the whole account too). */
+export const reject = (orderId: string, reason: string, ban = false) => post(`/admin/payments/${orderId}/reject`, { reason, ban });

@@ -68,7 +68,7 @@ describe('USDT transfer', () => {
     sentMails.length = 0;
     expect((await as(admin.id).post(`/admin/payments/${id}/approve`)).status).toBe(200);
     expect(await prisma.enrollment.count({ where: { userId: u.id, courseId: c.id } })).toBe(1);
-    expect(sentMails[0].subject).toBe(`Payment approved: ${c.title}`);
+    expect(sentMails[0].subject).toBe(`Payment confirmed: ${c.title}`);
     expect(sentMails[0].text).toContain('USDT transfer');
   });
 

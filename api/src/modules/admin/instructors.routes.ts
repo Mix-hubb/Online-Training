@@ -257,8 +257,8 @@ instructorsAdminRouter.get(
     const courseIds = u.teaches.map((t) => t.course.id);
     const partnerId = u.partnerLink?.id ?? null;
     const [learners, completed, ratings, earnedByCourse, totals, recent] = await Promise.all([
-      prisma.enrollment.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds } }, _count: { _all: true } }),
-      prisma.enrollment.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds }, status: 'COMPLETED' }, _count: { _all: true } }),
+      prisma.enrollment.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds }, suspendedAt: null }, _count: { _all: true } }),
+      prisma.enrollment.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds }, suspendedAt: null, status: 'COMPLETED' }, _count: { _all: true } }),
       prisma.courseReview.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds }, status: 'VISIBLE' }, _avg: { rating: true }, _count: { _all: true } }),
       partnerId
         ? prisma.revenueEntry.groupBy({ by: ['courseId', 'currency'], where: { partnerId }, _sum: { amountMinor: true } })

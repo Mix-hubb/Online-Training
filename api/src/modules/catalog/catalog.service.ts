@@ -88,7 +88,7 @@ export async function courseDetail(slug: string, viewer?: User) {
         quiz: { include: { _count: { select: { questions: true } } } },
       },
     }),
-    viewer ? prisma.enrollment.findFirst({ where: { userId: viewer.id, course: { slug } } }) : null,
+    viewer ? prisma.enrollment.findFirst({ where: { userId: viewer.id, suspendedAt: null, course: { slug } } }) : null,
     ratingSummary({ slug }),
     viewer
       ? prisma.order.findFirst({

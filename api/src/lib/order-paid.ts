@@ -13,6 +13,7 @@ import { closeStripeSessions } from '../modules/payments/open-orders.js';
 import { transferAmount } from '../modules/payments/usdt-wallet.js';
 import { mailAddressOf, mailAfterCommit, transactionWithMail } from './mail-outbox.js';
 import { ensureEnrollment } from '../modules/learning/enrollment.service.js';
+import { lockPurchase } from '../modules/learning/suspend.service.js';
 import { onOrderPaid } from '../modules/revenue/ledger.service.js';
 
 export interface PaidInfo {
@@ -26,7 +27,7 @@ export async function markOrderPaid(orderId: string, info: PaidInfo = {}, outer?
     const target = await tx.order.findUnique({ where: { id: orderId }, select: { userId: true, courseId: true } });
     if (!target) throw new AppError('NOT_FOUND', 404);
     // One payment of a learner for a course at a time, so two at once cannot both miss the other.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`${target.userId}:${target.courseId}`}))`;
+    await lockPurchase(tx, target.userId, target.courseId);
     const flipped = await tx.order.updateMany({
       where: { id: orderId, status: { in: ['PENDING', 'AWAITING_SLIP', 'FAILED'] } },
       data: {
@@ -52,7 +53,10 @@ export async function markOrderPaid(orderId: string, info: PaidInfo = {}, outer?
       await notify(order.userId, `We received a second payment for "${order.course.title}". You only need to pay once: our team will check it.`, '/profile/orders', tx);
     } else {
       await onOrderPaid(tx, order);
-      await notify(order.userId, `Payment received. You can now start "${order.course.title}".`, `/learn/${order.course.slug}`, tx);
+      // A transfer opened the course when the slip was uploaded; the others open it now.
+      const text =
+        order.provider === 'STRIPE' ? `Payment received. You can now start "${order.course.title}".` : `Your payment for "${order.course.title}" is confirmed. Thank you.`;
+      await notify(order.userId, text, `/learn/${order.course.slug}`, tx);
     }
     const to = await mailAddressOf(tx, order.userId);
     if (to) {

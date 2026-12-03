@@ -131,7 +131,7 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB');
             <span class="flex-grow-1">Failed payments (24 h)</span><strong>{{ s.activity.failedOrders24h }}</strong>
           </router-link>
           <router-link to="/admin/payments/review" class="callout" :class="{ warning: s.activity.slipsPending }">
-            <span class="flex-grow-1">Payment slips to review</span><strong>{{ s.activity.slipsPending }}</strong>
+            <span class="flex-grow-1">Payment slips to check</span><strong>{{ s.activity.slipsPending }}</strong>
           </router-link>
           <div class="callout">
             <span class="flex-grow-1">Bank transfers waiting for a slip</span><strong>{{ s.activity.awaitingSlip }}</strong>

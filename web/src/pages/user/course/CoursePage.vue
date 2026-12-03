@@ -248,7 +248,7 @@ async function playIntro() {
         </template>
         <template v-else-if="pending && pending.status === 'AWAITING_SLIP'">
           <template v-if="pending.underReview">
-            <div class="callout">We are checking your transfer slip. The course opens as soon as it is approved.</div>
+            <div class="callout">We are checking your transfer slip.</div>
             <v-btn color="primary" block size="large" :to="transferPath(pending)">View {{ pendingName }}</v-btn>
           </template>
           <template v-else>
@@ -268,7 +268,7 @@ async function playIntro() {
           <div class="text-body-2 font-weight-medium">Payment method</div>
           <PaymentMethodPicker v-model="method" :options="course.paymentMethods" />
           <v-btn color="primary" block size="large" :loading="busy" :disabled="!method || preview" @click="buy">Buy this course</v-btn>
-          <span class="fine text-muted text-center">Card and PromptPay are processed by Stripe. You get access as soon as the payment is confirmed.</span>
+          <span class="fine text-muted text-center">Card and PromptPay are processed by Stripe. You get access as soon as the payment is confirmed. With a transfer, access starts when you upload the slip.</span>
         </template>
 
         <div v-if="!isPartner && auth.user && enrolled" class="d-flex flex-column ga-2">

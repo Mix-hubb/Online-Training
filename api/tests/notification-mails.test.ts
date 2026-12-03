@@ -39,7 +39,7 @@ describe('notification mails', () => {
     expect(mails[0].html).toContain('Start learning');
   });
 
-  it('bank slip approved -> "payment approved" receipt; rejected -> reason and a link to send a new slip', async () => {
+  it('bank slip approved -> "payment confirmed" receipt; rejected -> reason and a link to send a new slip', async () => {
     const admin = await makeUser('ADMIN');
     const u = await makeUser();
     const c = await makeCourse({ isFree: false, priceMinor: 1000, priceThbMinor: 350000 });
@@ -58,7 +58,7 @@ describe('notification mails', () => {
     expect((await as(admin.id).post(`/admin/payments/${ok.id}/approve`)).status).toBe(200);
     mails = mailsTo(u.email);
     expect(mails).toHaveLength(2);
-    expect(mails[1].subject).toBe(`Payment approved: ${c.title}`);
+    expect(mails[1].subject).toBe(`Payment confirmed: ${c.title}`);
     expect(mails[1].text).toContain('Payment method: Bank transfer');
     expect(mails[1].text).toContain('THB');
   });

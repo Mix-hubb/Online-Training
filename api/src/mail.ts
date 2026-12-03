@@ -162,7 +162,7 @@ export interface ReceiptInfo {
   receiptUrl: string | null;
 }
 
-/** Receipt + "you are enrolled", for every paid order (card, PromptPay, approved bank or USDT slip). */
+/** Receipt for every paid order (card, PromptPay, confirmed bank or USDT slip). Card and PromptPay also: "you are enrolled". */
 export function receiptMail(to: string, r: ReceiptInfo): MailInput {
   const bank = r.method === 'bank' || r.method === 'usdt'; // checked by our team from a slip
   const rows: [string, string][] = [
@@ -173,7 +173,7 @@ export function receiptMail(to: string, r: ReceiptInfo): MailInput {
     ['Order number', r.orderId],
   ];
   const intro = bank
-    ? `We checked your transfer slip and approved your payment. You are now enrolled in "${r.course}".`
+    ? `We checked your transfer and your payment for "${r.course}" is confirmed. Thank you.`
     : `Thank you for your payment. You are now enrolled in "${r.course}".`;
   const note = [
     r.receiptUrl ? `Card receipt: ${r.receiptUrl}` : '',
@@ -183,20 +183,20 @@ export function receiptMail(to: string, r: ReceiptInfo): MailInput {
     .join(' ');
   return {
     to,
-    subject: bank ? `Payment approved: ${r.course}` : `Receipt for ${r.course}`,
+    subject: bank ? `Payment confirmed: ${r.course}` : `Receipt for ${r.course}`,
     text: `${intro}\n\n${textRows(rows)}\n\nStart learning:\n${r.learnLink}\n\n${note}`,
-    html: layout({ heading: bank ? 'Your payment is approved' : 'Payment received', intro, rows, button: 'Start learning', link: r.learnLink, note }),
+    html: layout({ heading: bank ? 'Your payment is confirmed' : 'Payment received', intro, rows, button: 'Start learning', link: r.learnLink, note }),
   };
 }
 
 /** Bank or USDT transfer slip not accepted: the reason and a link to send a new slip. */
-export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string }): MailInput {
+export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string; courseClosed: boolean }): MailInput {
   const rows: [string, string][] = [
     ['Course', r.course],
     ['Amount', r.amount],
     ['Reason', r.reason],
   ];
-  const intro = `We could not accept your transfer slip for "${r.course}". You are not enrolled yet.`;
+  const intro = `We could not accept your transfer slip for "${r.course}".${r.courseClosed ? ' The course is closed until you send a correct slip. Your progress is saved.' : ''}`;
   const note = 'Upload a new slip from the same page, or cancel the transfer and choose another payment method.';
   return {
     to,

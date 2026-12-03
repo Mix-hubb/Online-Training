@@ -248,6 +248,7 @@ model Enrollment {
   lastLessonId String?
   enrolledAt   DateTime         @default(now())
   completedAt  DateTime?
+  suspendedAt  DateTime? // closed by an admin after a wrong transfer slip: counts as not enrolled, progress is kept
 
   user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)

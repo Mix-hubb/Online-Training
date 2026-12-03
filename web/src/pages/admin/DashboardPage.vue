@@ -46,7 +46,7 @@ onMounted(async () => {
           <router-link to="/admin/instructors?approval=PENDING" class="callout" :class="{ warning: d.instructorsWaiting }">
             <span class="flex-grow-1">Instructor applications to review</span><strong>{{ d.instructorsWaiting }}</strong>
           </router-link>
-          <router-link to="/admin/payments/review" class="callout" :class="{ warning: d.slipsWaiting }"><span class="flex-grow-1">Payment slips to review</span><strong>{{ d.slipsWaiting }}</strong></router-link>
+          <router-link to="/admin/payments/review" class="callout" :class="{ warning: d.slipsWaiting }"><span class="flex-grow-1">Payment slips to check</span><strong>{{ d.slipsWaiting }}</strong></router-link>
           <router-link to="/admin/support" class="callout"><span class="flex-grow-1">Open support conversations</span><strong>{{ d.openSupport }}</strong></router-link>
         </div>
       </section>

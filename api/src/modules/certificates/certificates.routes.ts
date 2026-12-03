@@ -30,7 +30,7 @@ certificatesRouter.get(
   requireAuth,
   h(async (req, res) => {
     const rows = await prisma.certificate.findMany({
-      where: { enrollment: { userId: req.user!.id } },
+      where: { enrollment: { userId: req.user!.id, suspendedAt: null } },
       orderBy: { issuedAt: 'desc' },
       include: { enrollment: { include: { course: { select: { title: true, slug: true } } } } },
     });

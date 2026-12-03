@@ -50,7 +50,7 @@ The UI is built with Vue 3 + Vuetify 3. Designs that map onto standard component
 | `/courses/:slug` | Course page | <ul><li>Breadcrumb, tags, title, summary</li><li>Meta: lessons, duration, "Final test + certificate", instructor</li><li>Intro video</li><li>"What you will learn"</li><li>Lesson outline (locked/unlocked)</li><li>Sticky buy box: USD/THB price, "Lifetime access · Certificate on passing"</li><li>Buttons: Log in to buy / Buy / Start free / Continue</li><li>Pin button</li><li>"Ask the instructor"</li></ul> |
 | (dialog) | Payment method picker | <ul><li>Card (Stripe)</li><li>PromptPay (THB only)</li><li>Bank transfer</li><li>Bitcoin</li></ul> |
 | `/checkout/return` | Payment return | "Confirming your payment…" while polling the order, then Success or Failed |
-| `/checkout/bank-transfer/:orderId` | Bank transfer | Bank details, amount, upload slip image. States: Awaiting slip, Under review, Rejected (with reason; upload again) |
+| `/checkout/bank-transfer/:orderId` | Bank transfer | Bank details, amount, upload slip image. The course opens on upload. States: Awaiting slip, Being checked, Not accepted (with reason; upload again) |
 | `/learn/:slug` | Player | <ul><li>Video with a quality menu (Auto / 720p / 1080p / 4K, never higher than the source)</li><li>Lesson sidebar: completed ✓, current, locked 🔒</li><li>Course progress bar</li><li>"Final test" unlocks when every lesson is complete</li><li>Course chat link</li></ul> |
 | `/learn/:slug/quiz` | Final test | <ul><li>Sticky timer (if there is a time limit)</li><li>"Attempt 1 of 3"</li><li>Question navigator</li><li>MCQ (single answer) and Essay (text box)</li><li>Submit confirmation dialog</li></ul> |
 | `/learn/:slug/result/:attemptId?` | Result, 4 states | <ol><li>**Passed:** score, answer review, certificate link</li><li>**Failed, attempts left:** score only, no correct answers shown, Retry</li><li>**Waiting for instructor:** essays pending</li><li>**No attempts left:** "Lessons restarted" notice (progress reset; no new purchase needed)</li></ol> |
@@ -69,7 +69,7 @@ The UI is built with Vue 3 + Vuetify 3. Designs that map onto standard component
 | `/admin/courses/new`, `/admin/courses/:id` | **Course editor, tabs:** <ul><li>**Details:** title, slug, summary, outcomes, category, tags, level, USD + THB price, free toggle, cover, intro video, status</li><li>**Lessons (n):** list with reorder, upload video with progress, video status Processing/Ready/Failed</li><li>**Final test:** pass %, time limit, max attempts, question editor for MCQ/Essay with reorder</li><li>**Instructors:** max 2</li><li>**Revenue shares:** partner + %, total ≤ 100%</li><li>**Learners:** progress per learner</li></ul> |
 | `/admin/courses/:id/preview` | Preview the course as a learner |
 | `/admin/grading`, `/admin/grading/:attemptId` | Essay grading queue, then the grading form: points per essay + comment |
-| `/admin/payments/review` | Bank slip review: slip image, order, Approve / Reject with reason |
+| `/admin/payments/review` | Payment slips: slip image, order, Confirm payment / Close the course / Ban the account (reason) |
 | `/admin/support/:threadId?` | Support inbox (same chat UI) |
 | `/admin/landing` | Banners (image, link, alt, reorder) and home sections |
 | `/admin/taxonomy` | Categories and tags (add/rename/delete) |

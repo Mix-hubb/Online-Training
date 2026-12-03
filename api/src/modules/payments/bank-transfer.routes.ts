@@ -6,6 +6,7 @@
 //   and a new checkout makes a new order at today's price.
 //   POST /courses/:id/checkout/usdt             -> Order AWAITING_SLIP (USD price = USDT to send), reused if one is open
 //   POST /orders/:id/slip  { file, txHash? }    (one image <= 5 MB, private storage; txHash for USDT only)
+//     The course opens at once (2026-12-03). An admin checks the money later: only then is the order PAID and shared out.
 //   GET  /orders/:id/slips                      (own slips + short-lived links)
 //   POST /orders/:id/cancel                     (own transfer with no slip under review -> FAILED; pick another method)
 import { Router } from 'express';
@@ -22,6 +23,9 @@ import { loadPurchasable, orderView } from './orders.service.js';
 import { TRANSFER_TTL_MS, assertNoSlipUnderReview, closeExpired, closeStripeSessions, isExpired, openTransfer } from './open-orders.js';
 import { resolveMethod } from './checkout-methods.js';
 import { usdtWallet } from './usdt-wallet.js';
+import { ensureEnrollment } from '../learning/enrollment.service.js';
+import { lockPurchase } from '../learning/suspend.service.js';
+import { notify } from '../../lib/notify.js';
 
 export const bankTransferRouter = Router();
 const auth = [requireAuth, requireLearner];
@@ -123,7 +127,7 @@ bankTransferRouter.post(
   ...auth,
   h(async (req, res) => {
     const { file, txHash } = body(req, z.object({ file: fileInput, txHash: txHashInput }));
-    const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: { slips: true } });
+    const order = await prisma.order.findUnique({ where: { id: req.params.id }, include: { slips: true, course: { select: { title: true, slug: true } } } });
     if (!order || order.userId !== req.user!.id) throw new AppError('NOT_FOUND', 404);
     if (order.status !== 'AWAITING_SLIP') throw new AppError('VALIDATION_FAILED', 409, 'This order does not need a slip');
     if (order.slips.some((s) => s.status === 'PENDING')) {
@@ -137,8 +141,20 @@ bankTransferRouter.post(
     const img = await optimizeImage(decodeImage(file), 'slip');
     const key = privateKey(`slips/${order.id}`, img.ext);
     await storage.putPrivate(key, img.buffer, img.mime);
-    const slip = await prisma.paymentSlip.create({
-      data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length, txHash: order.method === 'usdt' && txHash ? txHash : null },
+    const slip = await prisma.$transaction(async (tx) => {
+      await lockPurchase(tx, order.userId, order.courseId);
+      // Checked again under the lock: the order may have been cancelled or paid, or another slip sent, during the upload.
+      const still = await tx.order.findFirst({
+        where: { id: order.id, status: 'AWAITING_SLIP', slips: { none: { status: 'PENDING' } } },
+        select: { id: true },
+      });
+      if (!still) throw new AppError('VALIDATION_FAILED', 409, 'A slip is already waiting for review');
+      const created = await tx.paymentSlip.create({
+        data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length, txHash: order.method === 'usdt' && txHash ? txHash : null },
+      });
+      await ensureEnrollment(order.userId, order.courseId, tx);
+      await notify(order.userId, `We received your slip. You can now start "${order.course.title}". We will check the payment later.`, `/learn/${order.course.slug}`, tx);
+      return created;
     });
     void closeStripeSessions(order.userId, order.courseId);
     res.status(201).json({ id: slip.id, status: slip.status, txHash: slip.txHash, createdAt: slip.createdAt });

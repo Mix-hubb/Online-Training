@@ -142,7 +142,7 @@ Dark theme, calm and professional (set up as a custom Vuetify dark theme):
 3. ~~Refund behavior~~ **Decided 2026-11-22:** no refund feature. The customer handles refunds with the payment gateway directly (see 16.1).
 4. **Who uploads videos:** the admin page uploads to the provider (default), or admins paste a video ID after uploading elsewhere.
 5. **Thai tax invoice:** out of scope; ask later if the company needs it.
-6. **Crypto payment:** decided 2026-12-02: USDT by manual transfer, no provider. The admin sets the network and wallet address in Settings; the learner sends the USD price as the same number of USDT, uploads a screenshot (and the transaction hash), and an admin approves it like a bank slip.
+6. **Crypto payment:** decided 2026-12-02: USDT by manual transfer, no provider. The admin sets the network and wallet address in Settings; the learner sends the USD price as the same number of USDT, uploads a screenshot (and the transaction hash), and an admin checks it like a bank slip.
 7. **4K cost:** 4K adds storage and streaming cost. Check the video provider's prices before enabling 4K for every course (default: 4K off per course, admin turns it on).
 8. ~~Who is a revenue-share partner~~ **Decided 2026-11-18:** co-investors (no account, logo on home page + footer) and instructors (linked account, see own earnings). Both use the same ledger.
 9. **Bank-transfer details:** account name/number shown to learners must come from the owner. Use [BANK NAME] / [ACCOUNT NAME] / [ACCOUNT NUMBER] placeholders until then.
@@ -217,7 +217,7 @@ Status 2026-11-18: `prisma validate` passes and `prisma migrate diff` builds the
 
 ### 15.6 Payments
 - **Card and PromptPay through Stripe.** Each course has a USD price and a separate **THB price** (both stored as minor units). PromptPay is only offered with THB.
-- **Bank transfer:** the learner sees the bank details ([placeholders] until provided), uploads a payment slip; the order is `AWAITING_SLIP`; an admin approves (→ PAID, enrollment, ledger) or rejects (with reason, notification). Slip images use the same private storage + signed links as chat.
+- **Bank transfer:** the learner sees the bank details ([placeholders] until provided), uploads a payment slip; the order is `AWAITING_SLIP`. **The course opens when the slip is uploaded** (2026-12-03); an admin checks the money afterwards and either confirms it (→ PAID, ledger, receipt), closes the course (reason, `Enrollment.suspendedAt`, progress kept; a new slip opens it again) or also bans the account. Sales and shares count only after the confirmation. A suspended enrollment counts as not enrolled and its certificate is not shown. Slip images use the same private storage + signed links as chat.
 - **USDT:** manual transfer + slip, reviewed with the bank slips (decision 10.6, 2026-12-02). Offered only while a wallet is set. The order keeps the network and address it showed.
 - Every path to PAID must go through one `markOrderPaid()` that creates the enrollment and the ledger entries exactly once.
 

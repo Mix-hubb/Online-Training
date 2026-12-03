@@ -68,7 +68,7 @@ learningRouter.get(
           quiz: { select: { id: true, passPercent: true, timeLimitMin: true, maxAttempts: true, _count: { select: { questions: true } } } },
         },
       }),
-      user ? prisma.enrollment.findFirst({ where: { userId: user.id, course: { slug: req.params.slug } } }) : null,
+      user ? prisma.enrollment.findFirst({ where: { userId: user.id, suspendedAt: null, course: { slug: req.params.slug } } }) : null,
     ]);
     if (!course) throw new AppError('NOT_FOUND', 404);
     const preview = !!user && !enrollment && (await staffCanPreview(user.id, user.role, course.id));
@@ -140,7 +140,7 @@ learningRouter.get(
     // The lesson and the learner's enrollment in its course, in one round of queries.
     const [lesson, enrollment] = await Promise.all([
       prisma.lesson.findUnique({ where: { id: req.params.id }, include: { course: true, renditions: true } }),
-      user ? prisma.enrollment.findFirst({ where: { userId: user.id, course: { lessons: { some: { id: req.params.id } } } } }) : null,
+      user ? prisma.enrollment.findFirst({ where: { userId: user.id, suspendedAt: null, course: { lessons: { some: { id: req.params.id } } } } }) : null,
     ]);
     if (!lesson) throw new AppError('NOT_FOUND', 404);
     const isFree = lesson.isFreePreview && lesson.course.status === 'PUBLISHED';
@@ -181,7 +181,7 @@ learningRouter.put(
     // Sent every few seconds while a video plays: the lesson and the enrollment in its course in one round.
     const [lesson, enrollment] = await Promise.all([
       prisma.lesson.findUnique({ where: { id: req.params.id } }),
-      prisma.enrollment.findFirst({ where: { userId: req.user!.id, course: { lessons: { some: { id: req.params.id } } } } }),
+      prisma.enrollment.findFirst({ where: { userId: req.user!.id, suspendedAt: null, course: { lessons: { some: { id: req.params.id } } } } }),
     ]);
     if (!lesson) throw new AppError('NOT_FOUND', 404);
     if (!enrollment) throw new AppError('NOT_ENROLLED', 403);

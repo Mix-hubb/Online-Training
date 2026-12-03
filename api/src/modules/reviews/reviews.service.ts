@@ -66,14 +66,14 @@ export async function listPublic(slug: string, p: { skip: number; take: number; 
 /** What the signed-in learner may do for this course, plus their own review (any status). */
 export async function myReview(userId: string, courseId: string) {
   const [enrollment, review] = await Promise.all([
-    prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } }, select: { status: true } }),
+    prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } }, select: { status: true, suspendedAt: true } }),
     prisma.courseReview.findUnique({
       where: { courseId_userId: { courseId, userId } },
       select: { id: true, rating: true, body: true, status: true, createdAt: true, updatedAt: true },
     }),
   ]);
   // Once written, the review stays editable even if the learner later restarts the course.
-  return { canReview: enrollment?.status === 'COMPLETED' || Boolean(review), review };
+  return { canReview: !enrollment?.suspendedAt && (enrollment?.status === 'COMPLETED' || Boolean(review)), review };
 }
 
 export async function upsertMine(userId: string, courseId: string, input: { rating: number; body: string }) {

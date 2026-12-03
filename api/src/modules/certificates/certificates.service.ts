@@ -33,7 +33,7 @@ export async function verifyCertificate(number: string) {
     where: { number },
     include: { enrollment: { include: { user: { select: { name: true } }, course: { select: { title: true, slug: true } } } } },
   });
-  if (!c) throw new AppError('NOT_FOUND', 404);
+  if (!c || c.enrollment.suspendedAt) throw new AppError('NOT_FOUND', 404);
   return {
     number: c.number,
     name: c.enrollment.user.name,
@@ -50,7 +50,7 @@ export async function loadForPrint(where: { id: string } | { number: string }, v
     where,
     include: { enrollment: { include: { user: { select: { name: true } }, course: { select: { title: true } } } } },
   });
-  if (!c || (viewer && viewer.role !== 'ADMIN' && c.enrollment.userId !== viewer.id)) throw new AppError('NOT_FOUND', 404);
+  if (!c || c.enrollment.suspendedAt || (viewer && viewer.role !== 'ADMIN' && c.enrollment.userId !== viewer.id)) throw new AppError('NOT_FOUND', 404);
   const template =
     (await prisma.certificateTemplate.findUnique({ where: { id: 1 } })) ??
     (await prisma.certificateTemplate.create({ data: { id: 1 } }));

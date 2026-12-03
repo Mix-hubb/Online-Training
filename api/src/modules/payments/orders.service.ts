@@ -14,7 +14,7 @@ export async function loadPurchasable(courseId: string, userId: string): Promise
   if (!course || isHidden(course.status)) throw new AppError('NOT_FOUND', 404);
   if (course.status !== 'PUBLISHED') throw new AppError('COURSE_UNAVAILABLE', 410);
   if (course.isFree) throw new AppError('VALIDATION_FAILED', 400, 'This course is free, enroll instead');
-  const owned = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
+  const owned = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } });
   if (owned) throw new AppError('ALREADY_ENROLLED', 409);
   return course;
 }

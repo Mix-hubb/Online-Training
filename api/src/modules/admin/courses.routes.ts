@@ -107,7 +107,7 @@ coursesAdminRouter.get(
         orderBy: { updatedAt: 'desc' },
         skip: p.skip,
         take: p.take,
-        include: { category: { select: { name: true } }, owner: { select: { id: true, name: true } }, _count: { select: { lessons: true, enrollments: true } } },
+        include: { category: { select: { name: true } }, owner: { select: { id: true, name: true } }, _count: { select: { lessons: true, enrollments: { where: { suspendedAt: null } } } } },
       }),
       prisma.course.count({ where }),
     ]);

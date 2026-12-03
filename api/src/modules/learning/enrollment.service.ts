@@ -8,17 +8,17 @@ import { enrolledMail } from '../../mail.js';
 import { mailAddressOf, sendMailLater } from '../../lib/mail-outbox.js';
 
 export async function getEnrollmentOrThrow(userId: string, courseId: string) {
-  const e = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
+  const e = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } });
   if (!e) throw new AppError('NOT_ENROLLED', 403);
   return e;
 }
 
-/** Creates the enrollment once; a second call returns the existing row. */
+/** Creates the enrollment once; a second call returns the existing row, opened again if it was closed. */
 export async function ensureEnrollment(userId: string, courseId: string, tx: Tx = prisma): Promise<Enrollment> {
   return tx.enrollment.upsert({
     where: { userId_courseId: { userId, courseId } },
     create: { userId, courseId },
-    update: {},
+    update: { suspendedAt: null },
   });
 }
 
@@ -27,7 +27,7 @@ export async function enrollFree(userId: string, courseId: string) {
   if (!course || isHidden(course.status)) throw new AppError('NOT_FOUND', 404);
   if (course.status !== 'PUBLISHED') throw new AppError('COURSE_UNAVAILABLE', 410);
   if (!course.isFree) throw new AppError('NOT_FREE', 402);
-  const existing = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } } });
+  const existing = await prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } });
   if (existing) throw new AppError('ALREADY_ENROLLED', 409);
   const e = await ensureEnrollment(userId, courseId);
   const to = await mailAddressOf(prisma, userId);
@@ -39,7 +39,7 @@ export type LearningStatus = 'IN_PROGRESS' | 'READY_FOR_TEST' | 'WAITING_FOR_INS
 
 export async function myCourses(userId: string) {
   const enrollments = await prisma.enrollment.findMany({
-    where: { userId },
+    where: { userId, suspendedAt: null },
     orderBy: { enrolledAt: 'desc' },
     include: {
       course: { select: { id: true, slug: true, title: true, thumbnailUrl: true, status: true, lessons: { select: { id: true, title: true } } } },

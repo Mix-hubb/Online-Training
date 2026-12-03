@@ -28,7 +28,7 @@ watch(state, (s) => {
 const statusInfo: Record<Order['status'], { label: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
   PAID: { label: 'Paid', tone: 'success' },
   PENDING: { label: 'Pending', tone: 'warning' },
-  AWAITING_SLIP: { label: 'Bank transfer', tone: 'warning' },
+  AWAITING_SLIP: { label: 'Transfer', tone: 'warning' },
   FAILED: { label: 'Failed', tone: 'danger' },
 };
 function dismiss() {
@@ -81,7 +81,7 @@ function dismiss() {
             <td><StatusPill :label="statusInfo[o.status].label" :tone="statusInfo[o.status].tone" /></td>
             <td class="text-no-wrap">
               <a v-if="o.receiptUrl" :href="o.receiptUrl" target="_blank" rel="noopener" class="link">View receipt</a>
-              <router-link v-else-if="o.status === 'AWAITING_SLIP'" :to="transferPath(o)" class="link">Upload slip</router-link>
+              <router-link v-else-if="o.status === 'AWAITING_SLIP'" :to="transferPath(o)" class="link">View transfer</router-link>
               <span v-else class="text-muted">{{ o.status === 'PENDING' ? 'Not ready yet' : 'Not available' }}</span>
             </td>
           </tr>

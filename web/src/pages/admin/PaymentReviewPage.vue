@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// Bank and USDT slip review: approve (marks the order paid, enrols, creates ledger entries) or reject with a reason.
+// Bank and USDT slip check. The learner is already in the course: confirm the money (order paid, ledger entries),
+// close the course with a reason, or close it and ban the account.
 import { computed, onMounted, ref, watch } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
@@ -11,18 +12,18 @@ import { dateTime, methodLabel, payAmount } from '@/utils/format';
 const status = ref<'PENDING' | 'APPROVED' | 'REJECTED'>('PENDING');
 const rows = ref<api.SlipRow[] | null>(null);
 const approving = ref<api.SlipRow | null>(null);
-const rejecting = ref<api.SlipRow | null>(null);
+const rejecting = ref<{ row: api.SlipRow; ban: boolean } | null>(null);
 const reason = ref('');
 const busy = ref(false);
 const err = ref('');
 const selId = ref<string | null>(null);
 const cur = computed(() => rows.value?.find((r) => r.slipId === selId.value) ?? rows.value?.[0] ?? null);
 const tabs = [
-  { v: 'PENDING' as const, t: 'Waiting' },
-  { v: 'APPROVED' as const, t: 'Approved' },
-  { v: 'REJECTED' as const, t: 'Rejected' },
+  { v: 'PENDING' as const, t: 'To check' },
+  { v: 'APPROVED' as const, t: 'Confirmed' },
+  { v: 'REJECTED' as const, t: 'Not accepted' },
 ];
-const statusLabel: Record<string, string> = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected' };
+const statusLabel: Record<string, string> = { PENDING: 'To check', APPROVED: 'Confirmed', REJECTED: 'Not accepted' };
 async function load() {
   rows.value = await api.list(status.value);
 }
@@ -47,7 +48,7 @@ async function run(fn: () => Promise<unknown>) {
 
 <template>
   <div class="admin-page d-flex flex-column ga-6">
-    <AdminPageHeader title="Payment slips" subtitle="Check each bank slip against the bank statement, and each USDT transfer in the wallet or a block explorer. Approving opens the course for the learner." />
+    <AdminPageHeader title="Payment slips" subtitle="Check each bank slip against the bank statement, and each USDT transfer in the wallet or a block explorer. Learners are in the course from the moment they upload a slip. Confirm the payment when the money is there: the sale and the revenue shares are recorded then." />
     <div class="chipbar" role="group" aria-label="Status">
       <button v-for="o in tabs" :key="o.v" type="button" :aria-pressed="status === o.v" @click="status = o.v">{{ o.t }}</button>
     </div>
@@ -88,23 +89,37 @@ async function run(fn: () => Promise<unknown>) {
             <dt>Uploaded</dt>
             <dd>{{ dateTime(cur.createdAt) }}</dd>
           </dl>
-          <div v-if="cur.alreadyPaid && cur.status === 'PENDING'" class="callout warning" role="status">This learner already paid for this course with another order. Approving records a second payment that you need to return.</div>
+          <div v-if="cur.alreadyPaid && cur.status === 'PENDING'" class="callout warning" role="status">This learner already paid for this course with another order. Confirming records a second payment that you need to return. Not accepting this slip leaves the course open.</div>
           <div v-if="cur.reason" class="callout danger">Reason: {{ cur.reason }}</div>
           <template v-if="cur.status === 'PENDING'">
             <div>
-              <label for="rj" class="d-block text-body-2 text-muted mb-1">Reason (needed to reject)</label>
+              <label for="rj" class="d-block text-body-2 text-muted mb-1">Reason (needed to close the course or ban; the learner sees it)</label>
               <input id="rj" v-model="reason" type="text" class="ot-input" placeholder="e.g. amount does not match" maxlength="500" />
             </div>
             <div class="d-flex flex-wrap ga-2 mt-auto">
-              <v-btn color="primary" min-height="46" @click="approving = cur">Approve and open course</v-btn>
-              <v-btn variant="outlined" color="error" min-height="46" :disabled="!reason.trim()" :loading="busy && !approving" @click="run(() => api.reject(cur!.order.id, reason.trim()))">Reject</v-btn>
+              <v-btn color="primary" min-height="46" @click="approving = cur">Confirm payment</v-btn>
+              <v-btn variant="outlined" color="error" min-height="46" :disabled="!reason.trim()" @click="rejecting = { row: cur, ban: false }">{{ cur.alreadyPaid ? 'Do not accept' : 'Close the course' }}</v-btn>
+              <v-btn variant="text" color="error" min-height="46" :disabled="!reason.trim()" @click="rejecting = { row: cur, ban: true }">Ban the account</v-btn>
             </div>
           </template>
         </div>
       </section>
     </div>
-    <ConfirmDialog :model-value="!!approving" title="Approve this payment?" confirm-label="Approve" :loading="busy" @update:model-value="approving = null" @confirm="run(() => api.approve(approving!.order.id))">
-      The learner gets access to the course right away and is notified. Revenue shares are recorded.
+    <ConfirmDialog :model-value="!!approving" title="Did the money arrive?" confirm-label="Confirm payment" :loading="busy" @update:model-value="approving = null" @confirm="run(() => api.approve(approving!.order.id))">
+      The order is marked as paid, the revenue shares are recorded and the learner gets a receipt. This cannot be undone.
+    </ConfirmDialog>
+    <ConfirmDialog
+      :model-value="!!rejecting"
+      :title="rejecting?.ban ? 'Ban this account?' : rejecting?.row.alreadyPaid ? 'Do not accept this slip?' : 'Close the course for this learner?'"
+      :confirm-label="rejecting?.ban ? 'Ban the account' : rejecting?.row.alreadyPaid ? 'Do not accept' : 'Close the course'"
+      danger
+      :loading="busy"
+      @update:model-value="rejecting = null"
+      @confirm="run(() => api.reject(rejecting!.row.order.id, reason.trim(), rejecting!.ban))"
+    >
+      <template v-if="rejecting?.ban">{{ rejecting.row.order.user.name }} can no longer log in, and this slip is not accepted. You can unban the account on the Users page.</template>
+      <template v-else-if="rejecting?.row.alreadyPaid">The learner is told why. The course stays open because another order is paid.</template>
+      <template v-else>The learner is told why and can send a new slip, which opens the course again. Progress is kept.</template>
     </ConfirmDialog>
   </div>
 </template>

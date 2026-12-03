@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Prisma } from '@prisma/client';
-import { prisma } from '../../db.js';
+import { prisma, type Tx } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { query } from '../../lib/validate.js';
@@ -44,7 +44,7 @@ usersAdminRouter.get(
       ...(q.q ? { OR: [{ email: { contains: q.q, mode: 'insensitive' } }, { name: { contains: q.q, mode: 'insensitive' } }] } : {}),
     };
     const [rows, total] = await Promise.all([
-      prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take, select: { ...publicUser, _count: { select: { enrollments: true } } } }),
+      prisma.user.findMany({ where, orderBy: { createdAt: 'desc' }, skip: p.skip, take: p.take, select: { ...publicUser, _count: { select: { enrollments: { where: { suspendedAt: null } } } } } }),
       prisma.user.count({ where }),
     ]);
     res.json(paged(rows, total, p));
@@ -65,12 +65,12 @@ usersAdminRouter.get(
   }),
 );
 
-async function setStatus(adminId: string, id: string, status: 'ACTIVE' | 'BANNED') {
+export async function setStatus(adminId: string, id: string, status: 'ACTIVE' | 'BANNED', tx: Tx = prisma) {
   if (id === adminId) throw new AppError('VALIDATION_FAILED', 400, 'You cannot ban yourself');
-  const u = await prisma.user.update({ where: { id }, data: { status }, select: publicUser }).catch(() => {
+  const u = await tx.user.update({ where: { id }, data: { status }, select: publicUser }).catch(() => {
     throw new AppError('NOT_FOUND', 404);
   });
-  await writeAudit(adminId, status === 'BANNED' ? 'user.ban' : 'user.unban', 'User', id, { email: u.email });
+  await writeAudit(adminId, status === 'BANNED' ? 'user.ban' : 'user.unban', 'User', id, { email: u.email }, tx);
   return u;
 }
 
