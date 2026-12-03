@@ -168,4 +168,13 @@ defineExpose({ refreshThreads, select });
     border-right: 0;
   }
 }
+/* Room for the round support button, which sits over the bottom right corner of the page. */
+.conv :deep(.composer) {
+  padding-right: 96px;
+}
+@media (max-width: 600px) {
+  .conv :deep(.composer) {
+    padding: 12px 12px 72px;
+  }
+}
 </style>

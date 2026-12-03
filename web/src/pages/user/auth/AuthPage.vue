@@ -2,11 +2,13 @@
 // Login + Sign up tabs, Google sign-in (spec 6.1). After login: ?next or the role's home.
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import NewPasswordFields from '@/components/auth/NewPasswordFields.vue';
 import GoogleSignInButton from '@/components/common/GoogleSignInButton.vue';
 import * as authApi from '@/api/auth';
 import { ApiError, errorMessage } from '@/api/client';
 import { homeFor, useAuthStore } from '@/stores/auth';
 import type { CurrentUser } from '@/types';
+import * as rules from '@/utils/rules';
 
 const props = defineProps<{ tab: 'login' | 'register' }>();
 const route = useRoute();
@@ -19,6 +21,7 @@ watch(tab, (t) => router.replace({ name: t, query: route.query }));
 const name = ref('');
 const email = ref('');
 const password = ref('');
+const repeat = ref('');
 const show = ref(false);
 const busy = ref(false);
 const error = ref('');
@@ -27,19 +30,16 @@ const registered = ref<string | null>(null);
 const mailFailed = ref(false);
 const banned = computed(() => route.query.banned === '1');
 
-const rules = {
-  required: (v: string) => !!v?.trim() || 'Required',
-  email: (v: string) => /^\S+@\S+\.\S+$/.test(v) || 'Enter a valid email',
-  password: (v: string) => (v?.length ?? 0) >= 8 || 'At least 8 characters',
-};
 
 function after(u: CurrentUser) {
   const next = typeof route.query.next === 'string' && route.query.next.startsWith('/') ? route.query.next : null;
   void router.replace(u.mustChangePassword ? '/account/change-password' : next ?? homeFor(u.role));
 }
 
-async function submit() {
+// Vuetify's submit event is itself a promise of the form check.
+async function submit(e: Promise<{ valid: boolean }>) {
   error.value = '';
+  if (!(await e).valid) return;
   unverified.value = false;
   busy.value = true;
   try {
@@ -114,20 +114,22 @@ async function resend() {
               <span v-else>Link sent.</span>
             </span>
           </div>
-          <v-form class="d-flex flex-column ga-1" @submit.prevent="submit">
-            <v-text-field v-if="tab === 'register'" v-model="name" label="Full name" autocomplete="name" :rules="[rules.required]" />
-            <v-text-field v-model="email" label="Email" type="email" autocomplete="email" placeholder="you@example.com" :rules="[rules.required, rules.email]" />
+          <v-form class="auth-form" @submit.prevent="submit">
+            <v-text-field v-if="tab === 'register'" v-model="name" label="Full name" autocomplete="name" maxlength="100" hide-details="auto" :rules="[rules.required, rules.personName]" />
+            <v-text-field v-model="email" label="Email" type="email" autocomplete="email" maxlength="200" placeholder="you@company.com" :hint="tab === 'register' ? 'Personal or company email' : undefined" persistent-hint hide-details="auto" :rules="[rules.required, rules.email]" />
+            <NewPasswordFields v-if="tab === 'register'" v-model="password" v-model:repeat="repeat" :email="email" :name="name" />
             <v-text-field
+              v-else
               v-model="password"
               label="Password"
               :type="show ? 'text' : 'password'"
-              :autocomplete="tab === 'login' ? 'current-password' : 'new-password'"
-              :rules="tab === 'register' ? [rules.password] : [rules.required]"
-              :hint="tab === 'register' ? 'Use 8 or more characters.' : undefined"
+              autocomplete="current-password"
+              hide-details="auto"
+              :rules="[rules.required]"
               :append-inner-icon="show ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
               @click:append-inner="show = !show"
             />
-            <div v-if="tab === 'login'" class="text-right mt-n2 mb-2">
+            <div v-if="tab === 'login'" class="text-right mt-n3 mb-n2">
               <router-link to="/forgot-password" class="text-body-2 forgot">Forgot password?</router-link>
             </div>
             <v-btn type="submit" color="primary" block min-height="48" :loading="busy">{{ tab === 'login' ? 'Log in' : 'Create account' }}</v-btn>
@@ -137,7 +139,7 @@ async function resend() {
             By creating an account you agree to our <router-link to="/terms">Terms of Service</router-link> and
             <router-link to="/privacy">Privacy Policy</router-link>.
           </p>
-          <p v-if="tab === 'register'" class="agree mt-2">
+          <p v-if="tab === 'register'" class="agree">
             Want to teach? <router-link to="/register/instructor">Apply as an instructor</router-link>
           </p>
         </section>
@@ -159,7 +161,7 @@ async function resend() {
   text-decoration: underline;
 }
 .agree {
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 13px;
   line-height: 1.5;
   color: var(--ot-muted);

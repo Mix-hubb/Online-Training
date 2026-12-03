@@ -35,7 +35,7 @@ Monorepo: `web/` and `api/`. A starter already exists for `api/` (see section 12
 
 **User:** open site, sign up or log in (email/password or Google; email must be verified before login), browse and search courses (filters), open a course page (intro video, outcomes, lesson list, price), buy (paid) or start (free), watch lessons in order, take the final test, get a certificate (or wait for instructor grading), see history on the profile page.
 
-**Admin:** manage courses (create, edit, delete, draft/publish/archive), lessons and video uploads, final test (settings and questions), grade written answers, manage landing page banners and text, categories and tags, users (view, ban/unban), certificate template, audit log, dashboard. Admin can preview a course as a user before publishing.
+**Admin:** manage courses (create, edit, delete, draft/publish/archive), lessons and video uploads, final test (settings and questions), approve courses before they go public, manage landing page banners and text, categories and tags, users (view, ban/unban), certificate template, audit log, dashboard. Admin can preview a course as a user before publishing.
 
 ## 4. Business rules (must hold on the server, not only in the UI)
 
@@ -47,14 +47,14 @@ Monorepo: `web/` and `api/`. A starter already exists for `api/` (see section 12
 
 **Lessons and progress**
 - Lessons are watched **in order**. Lesson N+1 unlocks when lesson N is completed.
-- A lesson is **completed** when watched time is at least **90%** of its duration.
+- A lesson is **completed** when at least **90%** of it was watched. Watched means played in order: the player does not let the learner skip past the furthest point they reached, and watching a part again does not count twice. The percentage is not shown to learners.
 - The player sends progress about every 10 seconds: `{ position, watchedDelta }`. The server must not trust the client blindly: cap each `watchedDelta` by real elapsed time since the previous update (plus a small tolerance) so skipping cannot be counted as watching.
 - **Resume:** store `lastPositionSec` per lesson and `lastLessonId` per enrollment. Opening a lesson continues from the saved position. "My learning" and the home page have a "Resume" button that goes to the last lesson.
 - The final test unlocks only when **all lessons** are completed.
 
 **Final test (one per course, configured by admin)**
 - Settings: `passPercent`, `timeLimitMin` (nullable = no limit), `maxAttempts`.
-- Question types: **MCQ** (auto-graded, single correct option) and **ESSAY** (typed in the web page, graded by an admin).
+- Question types: **MCQ** (auto-graded, single correct option) and **ESSAY** (typed in the web page, graded by the instructors of the course; admins cannot grade).
 - The time limit is enforced on the server (`startedAt` + limit). Late submissions are rejected or auto-submitted.
 - If the attempt has no essay answers: grade immediately. Pass means `score / maxScore >= passPercent`. Passing issues the certificate immediately.
 - If it has essay answers: status `PENDING_REVIEW`, the learner sees "waiting for instructor". The admin enters points per essay question (and an optional comment), the system adds MCQ + essay points, sets `passed`, issues the certificate if passed, and sends an **in-app notification**.
@@ -83,7 +83,7 @@ Public layout has Header (logo, Courses, My learning, bell, avatar; logged-out s
 - `/` Home: banner slider (admin-managed), "Continue learning" row (logged in), search, filters (category, level, free/paid, topic tags), course grid, pagination.
 - `/login`, `/register` (tabs on one page), `/verify-email?token=`, `/forgot-password`, `/reset-password?token=`
 - `/courses/:slug` Course page: intro video, outcomes, lesson list, final test info, purchase card with 3 states (not bought: Buy; bought: Go to course; free: Start free).
-- `/learn/:slug` Player: video, resume, "watch 90%" hint, locked lesson sidebar, final test row (locked until all lessons done).
+- `/learn/:slug` Player: video, resume, "watch this lesson" hint (no watched %), locked lesson sidebar, final test row (locked until all lessons done).
 - `/learn/:slug/quiz` Test: sticky timer, attempt counter, question navigator, MCQ and essay.
 - `/learn/:slug/result` Result with 4 states: passed (review answers + certificate), failed with attempts left, waiting for instructor, no attempts left (reset notice).
 - `/profile` Profile + My learning (filter All / In progress / Completed; statuses: In progress, Ready for final test, Waiting for instructor, Lessons restarted, Completed) + notifications.
@@ -92,9 +92,8 @@ Public layout has Header (logo, Courses, My learning, bell, avatar; logged-out s
 - Error/empty states: 404, 403, course unavailable, locked (buy to open).
 
 **Admin (`/admin`, role ADMIN only)**
-- `/admin` Dashboard (published courses, learners, sales this month, grading queue count, recent orders)
+- `/admin` Dashboard (published courses, learners, sales this month, courses to approve, recent orders)
 - `/admin/courses` list (search, status and category filter, Edit, Preview, Delete) and `/admin/courses/new`, `/admin/courses/:id` editor with 4 tabs: **Details** (title, summary, description, category, level, tags, outcomes, price/free, cover image, intro video), **Lessons** (sortable list, upload, video status Processing/Ready/Failed), **Final test** (settings + question editor), **Learners** (progress, test status, round)
-- `/admin/grading` queue + grading screen
 - `/admin/landing` banners (add, replace, delete, reorder, show/hide), home text, section visibility, footer/company info
 - `/admin/taxonomy` categories and tags CRUD
 - `/admin/users` list, ban/unban (no role change in v1; learners and admins only, see 18)
@@ -114,7 +113,7 @@ Full Prisma schema: `api/prisma/schema.prisma` (already written). Main models: `
 - Payments: `POST /courses/:id/checkout`, `POST /stripe/webhook`, `GET /orders`, `GET /orders/by-session/:sessionId`
 - Certificates: `GET /certificates/:number` (public), `GET /me/certificates/:id/pdf`
 - Notifications: `GET /notifications`, `POST /notifications/:id/read`
-- Admin (all require ADMIN, all write audit logs): CRUD for courses, lessons (+ upload init and video status), quiz settings and questions, `GET/POST /admin/grading...`, `GET /admin/courses/:id/learners`, banners, landing sections, categories, tags, users (+ ban/unban), certificate template, `GET /admin/audit`, `GET /admin/dashboard`
+- Admin (all require ADMIN, all write audit logs): CRUD for courses, lessons (+ upload init and video status), quiz settings and questions, `GET /admin/courses/:id/learners`, banners, landing sections, categories, tags, users (+ ban/unban), certificate template, `GET /admin/audit`, `GET /admin/dashboard`
 
 Validate all input with Zod. Return stable error codes (`UNAUTHENTICATED`, `FORBIDDEN`, `BANNED`, `NOT_ENROLLED`, `LOCKED`, `NO_ATTEMPTS_LEFT`, ...).
 
@@ -197,7 +196,7 @@ Status 2026-11-18: `prisma validate` passes and `prisma migrate diff` builds the
 - An instructor, only for courses they are assigned to: sees learners and their progress, grades essay answers, answers course chat, sees **their own** earnings (ledger + payouts where they are the partner).
 - An instructor **cannot** edit course content (details, lessons, test, price, status) and has no access to other admin pages.
 - Instructor area: `/instructor` (own layout). API under `/instructor/*`, every route checks the assignment.
-- The essay grading queue for admins still shows everything; instructors see only their courses.
+- Only the assigned instructors grade essays (2026-12-03). Admins have no grading queue and the API refuses them.
 
 ### 15.3 Pinned courses
 - ~~Learner pins (max 6, `PIN_LIMIT`)~~ **Replaced 2026-11-22 by admin-only pinning, see 16.4.**
@@ -217,7 +216,7 @@ Status 2026-11-18: `prisma validate` passes and `prisma migrate diff` builds the
 
 ### 15.6 Payments
 - **Card and PromptPay through Stripe.** Each course has a USD price and a separate **THB price** (both stored as minor units). PromptPay is only offered with THB.
-- **Bank transfer:** the learner sees the bank details ([placeholders] until provided), uploads a payment slip; the order is `AWAITING_SLIP`. **The course opens when the slip is uploaded** (2026-12-03); an admin checks the money afterwards and either confirms it (→ PAID, ledger, receipt), closes the course (reason, `Enrollment.suspendedAt`, progress kept; a new slip opens it again) or also bans the account. Sales and shares count only after the confirmation. A suspended enrollment counts as not enrolled and its certificate is not shown. Slip images use the same private storage + signed links as chat.
+- **Bank transfer:** the learner sees the bank details ([placeholders] until provided), uploads a payment slip; the order is `AWAITING_SLIP`. **The course opens only after an admin approves the slip** (→ PAID, enrolled, ledger, receipt). The admin can also reject it (reason; the learner may send a new slip) or reject it and ban the account. `Enrollment.suspendedAt` closes a course for one learner (progress kept; a confirmed payment opens it again): a suspended enrollment counts as not enrolled and its certificate is not shown. Slip images use the same private storage + signed links as chat.
 - **USDT:** manual transfer + slip, reviewed with the bank slips (decision 10.6, 2026-12-02). Offered only while a wallet is set. The order keeps the network and address it showed.
 - Every path to PAID must go through one `markOrderPaid()` that creates the enrollment and the ledger entries exactly once.
 
@@ -318,3 +317,11 @@ Ledger percent snapshot, payout covers only unpaid entries, max 2 instructors, i
 - **Support inbox:** unread counts for all threads in one query (was one per thread on every 15 s refresh).
 - **Indexes:** `Enrollment(courseId)`, `Order(status, paidAt)`, `RevenueEntry(createdAt)`.
 - **Revenue report:** the chart uses per-day totals from the API (`daily`, grouped in the viewer's time zone `tz`), over all entries. The table shows the latest 1,000 entries and says so when there are more; CSV export has every entry.
+
+## 21. Orders, support chat, details, course review (2026-12-03)
+- **Orders and receipts:** one card per order (cover, order number, date, method, amount, status, next step). `GET /orders` also returns the newest slip (`slip`) and `courseOpen`. `/profile/orders/:id/receipt` is a printable receipt for a paid order (not a tax invoice).
+- **Support chat:** a round button at the bottom right of every page (not for admins). It is the only place learners write to the support team. Reply notifications link to `/?support=<thread id>`, which opens the panel.
+- **Messages page:** only questions to instructors. "Ask the instructor" locks the dialog to the instructors of that course. A course without an instructor opens the support chat instead.
+- **Learner details:** `LearnerProfile`, `GET/PUT /me/learner-profile`, "About you" on Profile. Admins read them on the Users page.
+- **Partner company:** `PartnerCompany`, `GET/PUT /me/partner-company` (partner area, Company details) which only the partner can change. Admins read it (`GET /admin/partners/:id/company`) and write only the contract fields and the internal note (`PUT /admin/partners/:id/contract`), which the partner never sees. The audit log records which fields changed, never the values. Fields are listed in `web/src/utils/details.ts` and checked in `api/src/modules/profile/details.routes.ts`.
+- **Course review:** the admin preview opens on "All content": introduction (`GET /admin/courses/:id/intro`), every lesson video, descriptions, attachments, and the final test with the right answers. Admins and the course's instructors are never locked out of a lesson video, also when they are enrolled.

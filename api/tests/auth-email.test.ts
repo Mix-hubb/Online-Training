@@ -81,7 +81,7 @@ describe('email auth', () => {
     const email = 'again@person.test';
     await signUp(email);
     const oldLink = tokenFrom(email, '/verify-email');
-    const again = await anon().post('/auth/register').send({ name: 'Second Try', email, password: NEW_PW });
+    const again = await anon().post('/auth/register').send({ name: 'Other Person', email, password: NEW_PW });
     expect(again.status).toBe(201);
     expect(again.body).toMatchObject({ email, mailSent: true });
     expect(await prisma.user.count({ where: { email } })).toBe(1);
@@ -90,7 +90,7 @@ describe('email auth', () => {
     expect((await anon().post('/auth/verify-email').send({ token: oldLink })).status).toBe(400);
     const verified = await anon().post('/auth/verify-email').send({ token: newLink });
     expect(verified.status).toBe(200);
-    expect(verified.body.user.name).toBe('Second Try');
+    expect(verified.body.user.name).toBe('Other Person');
     expect((await anon().post('/auth/login').send({ email, password: PW })).status).toBe(401);
     expect((await anon().post('/auth/login').send({ email, password: NEW_PW })).status).toBe(200);
   });

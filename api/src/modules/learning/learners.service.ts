@@ -65,7 +65,7 @@ export async function attemptForGrading(attemptId: string) {
       quiz: {
         include: {
           course: { select: { id: true, title: true } },
-          questions: { orderBy: { order: 'asc' }, include: { options: true } },
+          questions: { orderBy: { order: 'asc' }, include: { options: { orderBy: { id: 'asc' } } } },
         },
       },
     },

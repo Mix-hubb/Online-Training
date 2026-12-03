@@ -1,9 +1,8 @@
 // Bank-transfer and USDT slip review. Spec 15.6. Approve and reject each run once (SLIP_ALREADY_REVIEWED).
 //   GET  /admin/payments/review?status=PENDING|APPROVED|REJECTED   (alreadyPaid: the learner has another PAID order for the course)
-// The course is already open for the learner from the slip upload (2026-12-03); this is the check afterwards.
-//   POST /admin/payments/:orderId/approve           money arrived -> markOrderPaid (sale + ledger + receipt mail)
-//   POST /admin/payments/:orderId/reject  { reason, ban? } -> course closed (progress kept), learner notified and mailed,
-//        a new slip opens it again. ban: true also bans the account (fake slip), without a mail.
+//   POST /admin/payments/:orderId/approve           money arrived -> markOrderPaid (enrolment + sale + ledger + receipt mail)
+//   POST /admin/payments/:orderId/reject  { reason, ban? } -> learner notified and mailed, may send a new slip.
+//        ban: true also bans the account (fake slip), without a mail.
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../../db.js';
@@ -115,11 +114,11 @@ paymentReviewAdminRouter.post(
       const courseClosed = await suspendEnrollment(tx, o.userId, o.courseId);
       if (ban) await setStatus(req.user!.id, o.userId, 'BANNED', tx); // before the mail: banned accounts get none
       const page = transferPage(o);
-      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted${courseClosed ? ', so the course is closed until you send a correct one' : ''}. Reason: ${reason}`, page, tx);
+      await notify(o.userId, `Your payment slip for "${o.course.title}" was not accepted. Reason: ${reason}`, page, tx);
       const to = await mailAddressOf(tx, o.userId);
       if (to) {
         const link = `${config.WEB_URL}${page}`;
-        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: transferAmount(o), reason, link, courseClosed }));
+        mailAfterCommit(tx, slipRejectedMail(to, { course: o.course.title, amount: transferAmount(o), reason, link }));
       }
       await writeAudit(req.user!.id, 'payment_slip.reject', 'Order', orderId, { slipId: slip.id, reason, courseClosed }, tx);
       return courseClosed;

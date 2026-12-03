@@ -1,15 +1,17 @@
 <script setup lang="ts">
 // Message box with up to 3 images (jpg/png/webp, 5 MB each). Enter sends, Shift+Enter adds a line.
-import { ref } from 'vue';
+import { ref, useId } from 'vue';
 import { fileToBase64 } from '@/api/client';
 import type { MessageInput } from '@/api/chat';
 
-const props = defineProps<{ loading?: boolean; disabled?: boolean; placeholder?: string }>();
+const props = defineProps<{ loading?: boolean; disabled?: boolean; placeholder?: string; compact?: boolean }>(); // compact: small panel, shorter help text
 const emit = defineEmits<{ send: [MessageInput] }>();
 const body = ref('');
 const files = ref<File[]>([]);
 const err = ref('');
 const input = ref<HTMLInputElement | null>(null);
+const box = ref<HTMLTextAreaElement | null>(null);
+const boxId = useId(); // several message boxes can be on one page
 
 function add(e: Event) {
   err.value = '';
@@ -34,7 +36,7 @@ function reset() {
   body.value = '';
   files.value = [];
 }
-defineExpose({ reset });
+defineExpose({ reset, fill: (t: string) => void (body.value = t), focus: () => box.value?.focus() });
 function key(e: KeyboardEvent) {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -56,11 +58,11 @@ function key(e: KeyboardEvent) {
     <div class="d-flex align-end ga-2">
       <button type="button" class="attach" :disabled="disabled || files.length >= 3" aria-label="Attach images" @click="input?.click()"><v-icon icon="mdi-paperclip" size="20" /></button>
       <input ref="input" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden @change="add" />
-      <label for="chat-msg" class="sr-only">Message</label>
-      <textarea id="chat-msg" v-model="body" class="box" rows="2" :placeholder="placeholder ?? 'Write a message'" :disabled="disabled" maxlength="2000" @keydown="key" />
+      <label :for="boxId" class="sr-only">Message</label>
+      <textarea :id="boxId" ref="box" v-model="body" class="box" rows="2" :placeholder="placeholder ?? 'Write a message'" :disabled="disabled" maxlength="2000" @keydown="key" />
       <v-btn color="primary" min-height="46" class="px-5" :loading="loading" :disabled="disabled" @click="send">Send</v-btn>
     </div>
-    <span class="text-caption text-muted">JPG, PNG or WebP. Up to 3 images per message, 5 MB each. Enter sends, Shift+Enter adds a line.</span>
+    <span class="text-caption text-muted">{{ compact ? 'Up to 3 images, 5 MB each.' : 'JPG, PNG or WebP. Up to 3 images per message, 5 MB each. Enter sends, Shift+Enter adds a line.' }}</span>
   </div>
 </template>
 

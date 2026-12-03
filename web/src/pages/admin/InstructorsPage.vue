@@ -6,6 +6,7 @@
 // own) is set on their page.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
@@ -92,11 +93,7 @@ const approved = computed(() => q.value.approval === 'APPROVED');
       <div class="grow2"><label for="i-q" class="sr-only">Search instructors</label><input id="i-q" v-model="q.q" type="search" class="ot-input" placeholder="Search name or email" /></div>
       <div v-if="approved" class="grow1">
         <label for="i-s" class="sr-only">Status</label>
-        <select id="i-s" v-model="q.status" class="ot-select">
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="BANNED">Banned</option>
-        </select>
+        <OtSelect id="i-s" v-model="q.status" :items="[{ value: '', title: 'All statuses' }, { value: 'ACTIVE', title: 'Active' }, { value: 'BANNED', title: 'Banned' }]" />
       </div>
     </div>
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>

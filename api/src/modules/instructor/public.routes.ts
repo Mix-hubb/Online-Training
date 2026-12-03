@@ -1,5 +1,5 @@
 // Public instructor directory (2026-11-27). No sign-in needed. Only APPROVED instructors are listed.
-//   GET /instructors?q&page          profile cards: name, avatar, headline, expertise, published course count.
+//   GET /instructors?q&page          profile cards: name, avatar, headline, expertise, published course count, rating over all their courses.
 //                                    Instructors pinned on the landing page come first (pin order), then the rest by name.
 //   GET /instructors/:id             profile, the documents the instructor marked public (signed URLs),
 //                                    PUBLISHED courses they own or co-teach
@@ -12,11 +12,12 @@ import { h } from '../../lib/async.js';
 import { cachePublic } from '../../lib/cache.js';
 import { AppError } from '../../lib/errors.js';
 import { paged } from '../../lib/pagination.js';
-import { cardInclude, catalogOrder, courseCard } from '../catalog/catalog.service.js';
+import { cardInclude, catalogOrder, courseCards } from '../catalog/catalog.service.js';
+import { instructorRatings } from '../reviews/reviews.service.js';
 import { docView } from './profile.service.js';
 import { pinnedInstructorIds } from '../landing/landing.service.js';
 
-/** Longer than the CDN may keep the page (5 min + 10 min stale). */
+/** Longer than the CDN may keep the page (30 s). */
 const PUBLIC_DOC_TTL = 3600;
 
 export const publicInstructorsRouter = Router();
@@ -79,6 +80,7 @@ publicInstructorsRouter.get(
       : [];
     const pinnedSet = new Set(pinnedRows.map((u) => u.id));
     const rows = [...head, ...rest];
+    const rating = await instructorRatings(rows.map((u) => u.id));
     res.json(
       paged(
         rows.map((u) => ({
@@ -88,6 +90,7 @@ publicInstructorsRouter.get(
           headline: u.instructorProfile?.headline ?? null,
           expertise: u.instructorProfile?.expertise ?? [],
           courseCount: u._count.teaches,
+          rating: rating(u.id),
           pinned: pinnedSet.has(u.id),
         })),
         total,
@@ -115,6 +118,7 @@ publicInstructorsRouter.get(
     if (!u || !u.instructorProfile) throw new AppError('NOT_FOUND', 404);
     const courses = await prisma.course.findMany({ where: publishedTaught(u.id), include: cardInclude, orderBy: catalogOrder });
     const p = u.instructorProfile;
+    const [cards, rating] = await Promise.all([courseCards(courses), instructorRatings([u.id])]);
     res.json({
       id: u.id,
       name: u.name,
@@ -124,7 +128,8 @@ publicInstructorsRouter.get(
       expertise: p.expertise,
       approvedAt: p.reviewedAt,
       documents: (await Promise.all(p.documents.map((d) => docView(d, PUBLIC_DOC_TTL)))).map(({ isPublic: _p, sizeBytes: _s, ...d }) => d),
-      courses: courses.map(courseCard),
+      rating: rating(u.id),
+      courses: cards,
     });
   }),
 );

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Revenue sharing (admin): ledger with filters + CSV, balances per partner and currency, mark as paid, payouts.
 import { computed, onMounted, ref, watch } from 'vue';
+import OtSelect from '@/components/common/OtSelect.vue';
 import RevenueTotalsCards from '@/components/revenue/RevenueTotalsCards.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import PayoutsTable from '@/components/revenue/PayoutsTable.vue';
@@ -127,19 +128,19 @@ async function attach(p: Payout, f: File) {
       <div class="filters">
         <div class="grow1">
           <label for="r-p" class="sr-only">Partner</label>
-          <select id="r-p" v-model="f.partner" class="ot-select"><option value="">All partners</option><option v-for="p in partners" :key="p.id" :value="p.id">{{ p.name }}</option></select>
+          <OtSelect id="r-p" v-model="f.partner" :items="[{ value: '', title: 'All partners' }, ...partners.map((p) => ({ value: p.id, title: p.name }))]" />
         </div>
         <div class="grow1">
           <label for="r-c" class="sr-only">Course</label>
-          <select id="r-c" v-model="f.course" class="ot-select"><option value="">All courses</option><option v-for="c in courses" :key="c.id" :value="c.id">{{ c.title }}</option></select>
+          <OtSelect id="r-c" v-model="f.course" :items="[{ value: '', title: 'All courses' }, ...courses.map((c) => ({ value: c.id, title: c.title }))]" />
         </div>
         <div class="grow1">
           <label for="r-cur" class="sr-only">Currency</label>
-          <select id="r-cur" v-model="f.currency" class="ot-select"><option value="">All currencies</option><option value="usd">USD</option><option value="thb">THB</option></select>
+          <OtSelect id="r-cur" v-model="f.currency" :items="[{ value: '', title: 'All currencies' }, { value: 'usd', title: 'USD' }, { value: 'thb', title: 'THB' }]" />
         </div>
         <div class="grow1">
           <label for="r-s" class="sr-only">Status</label>
-          <select id="r-s" v-model="f.status" class="ot-select"><option value="">All statuses</option><option value="UNPAID">Unpaid</option><option value="PAID">Paid</option></select>
+          <OtSelect id="r-s" v-model="f.status" :items="[{ value: '', title: 'All statuses' }, { value: 'UNPAID', title: 'Unpaid' }, { value: 'PAID', title: 'Paid' }]" />
         </div>
       </div>
       <div class="text-body-2 text-muted mt-n3">Showing {{ periodLabel(period) }}</div>

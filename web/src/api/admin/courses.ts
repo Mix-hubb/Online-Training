@@ -111,4 +111,6 @@ export const approve = (id: string) => post<AdminCourse>(`/admin/courses/${id}/a
 /** Older course without an owner -> an approved instructor, who then manages all of it (2026-11-30). */
 export const transfer = (id: string, userId: string) => post<AdminCourse>(`/admin/courses/${id}/transfer`, { userId });
 export const reject = (id: string, reason: string) => post<AdminCourse>(`/admin/courses/${id}/reject`, { reason });
+/** The introduction video while the course is not public yet (review). */
+export const introVideo = (id: string) => get<{ url: string }>(`${scope()}/courses/${id}/intro`);
 export const introUploadInit = (id: string) => post<{ providerVideoId: string; uploadUrl: string; uploadHeaders?: Record<string, string> }>(`${scope()}/courses/${id}/intro-upload-init`);

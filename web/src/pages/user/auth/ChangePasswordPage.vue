@@ -3,9 +3,11 @@
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import AuthMessageCard from '@/components/auth/AuthMessageCard.vue';
+import NewPasswordFields from '@/components/auth/NewPasswordFields.vue';
 import * as authApi from '@/api/auth';
 import { errorMessage } from '@/api/client';
 import { homeFor, useAuthStore } from '@/stores/auth';
+import { passwordOk } from '@/utils/rules';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -19,7 +21,7 @@ const done = ref(false);
 
 async function submit() {
   err.value = '';
-  if (pw.value.length < 8) return void (err.value = 'Use at least 8 characters.');
+  if (!passwordOk(pw.value, { email: auth.user?.email, name: auth.user?.name })) return void (err.value = 'The new password does not meet every rule yet.');
   if (pw.value !== pw2.value) return void (err.value = 'The passwords do not match.');
   busy.value = true;
   try {
@@ -46,11 +48,10 @@ async function logout() {
   <AuthMessageCard v-else :title="forced ? 'Set your own password' : 'Change password'" icon="mdi-lock-outline">
     <p v-if="forced" class="text-body-2 text-muted mb-4">You signed in with a temporary password. Choose a new one to continue.</p>
     <v-alert v-if="err" type="error" variant="tonal" density="compact" class="mb-4">{{ err }}</v-alert>
-    <v-form @submit.prevent="submit">
-      <v-text-field v-if="auth.user?.hasPassword" v-model="cur" :label="forced ? 'Temporary password' : 'Current password'" type="password" autocomplete="current-password" class="mb-2" />
-      <v-text-field v-model="pw" label="New password" type="password" autocomplete="new-password" hint="At least 8 characters" class="mb-2" />
-      <v-text-field v-model="pw2" label="Repeat new password" type="password" autocomplete="new-password" />
-      <v-btn type="submit" color="primary" block size="large" :loading="busy" class="mt-2">Save password</v-btn>
+    <v-form class="auth-form" @submit.prevent="submit">
+      <v-text-field v-if="auth.user?.hasPassword" v-model="cur" :label="forced ? 'Temporary password' : 'Current password'" type="password" autocomplete="current-password" hide-details="auto" />
+      <NewPasswordFields v-model="pw" v-model:repeat="pw2" label="New password" :email="auth.user?.email" :name="auth.user?.name" />
+      <v-btn type="submit" color="primary" block size="large" :loading="busy">Save password</v-btn>
     </v-form>
     <div v-if="forced" class="text-center mt-4"><a href="#" class="text-body-2" @click.prevent="logout">Log out</a></div>
   </AuthMessageCard>

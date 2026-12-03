@@ -173,7 +173,7 @@ export function receiptMail(to: string, r: ReceiptInfo): MailInput {
     ['Order number', r.orderId],
   ];
   const intro = bank
-    ? `We checked your transfer and your payment for "${r.course}" is confirmed. Thank you.`
+    ? `We checked your transfer and your payment for "${r.course}" is confirmed. You are now enrolled and can start learning.`
     : `Thank you for your payment. You are now enrolled in "${r.course}".`;
   const note = [
     r.receiptUrl ? `Card receipt: ${r.receiptUrl}` : '',
@@ -190,13 +190,13 @@ export function receiptMail(to: string, r: ReceiptInfo): MailInput {
 }
 
 /** Bank or USDT transfer slip not accepted: the reason and a link to send a new slip. */
-export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string; courseClosed: boolean }): MailInput {
+export function slipRejectedMail(to: string, r: { course: string; amount: string; reason: string; link: string }): MailInput {
   const rows: [string, string][] = [
     ['Course', r.course],
     ['Amount', r.amount],
     ['Reason', r.reason],
   ];
-  const intro = `We could not accept your transfer slip for "${r.course}".${r.courseClosed ? ' The course is closed until you send a correct slip. Your progress is saved.' : ''}`;
+  const intro = `We could not accept your transfer slip for "${r.course}". The course opens after a correct slip is approved.`;
   const note = 'Upload a new slip from the same page, or cancel the transfer and choose another payment method.';
   return {
     to,

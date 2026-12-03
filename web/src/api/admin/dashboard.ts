@@ -8,7 +8,8 @@ export interface Dashboard {
   learners: number;
   enrollments: number;
   salesThisMonth: { currency: string; amountMinor: number; orders: number }[];
-  gradingWaiting: number;
+  /** Courses sent for review, waiting for an admin to approve (2026-12-03). */
+  coursesWaiting: number;
   slipsWaiting: number;
   openSupport: number;
   /** Instructor applications waiting for approval (2026-12-02). */

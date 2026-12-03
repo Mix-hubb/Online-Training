@@ -1,5 +1,5 @@
-// A transfer opens the course when the slip is uploaded and an admin checks the money afterwards (2026-12-03).
-// A wrong slip closes the course again: Enrollment.suspendedAt. Progress is kept, and paying or a new slip reopens it.
+// Enrollment.suspendedAt closes a course for one learner and keeps the progress; a confirmed payment opens it again.
+// A rejected slip closes a course nothing else pays for (learners who were let in before their transfer was checked).
 import type { Tx } from '../../db.js';
 
 /** Closes the course for the learner, unless something else entitles them to it. Returns whether it was closed. */

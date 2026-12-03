@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { as, makeCourse, makeUser, prisma, resetDb } from './helpers.js';
+import { as, makeCourse, makePublishable, makeUser, prisma, resetDb } from './helpers.js';
 
 describe('admin audit log', () => {
   beforeEach(resetDb);
@@ -22,6 +22,7 @@ describe('admin audit log', () => {
     const id = created.body.id;
     expect((await as(ins.id).post(`/instructor/courses/${id}/lessons`).send({ title: 'L1' })).status).toBe(201);
     await as(ins.id).put(`/instructor/courses/${id}/quiz`).send({ passPercent: 70, timeLimitMin: null, maxAttempts: 3 });
+    await makePublishable(id);
     expect((await as(ins.id).post(`/instructor/courses/${id}/status`).send({ status: 'IN_REVIEW' })).status).toBe(200);
     expect((await as(admin.id).post(`/admin/courses/${id}/approve`)).status).toBe(200);
     const actions = (await prisma.auditLog.findMany({ where: { actorId: ins.id } })).map((a) => a.action);

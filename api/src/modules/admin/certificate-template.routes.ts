@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { prisma } from '../../db.js';
 import { config } from '../../config.js';
 import { h } from '../../lib/async.js';
-import { body } from '../../lib/validate.js';
+import { body, httpUrl } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { renderCertificatePdf } from '../certificates/certificate-pdf.js';
 
@@ -29,9 +29,9 @@ certificateTemplateAdminRouter.put(
         // Not on the 2026-11-27 layout (stamp + issuer name instead); kept for older clients.
         signerName: z.string().max(120).optional(),
         signerTitle: z.string().max(120).optional(),
-        logoUrl: z.string().url().nullable(),
-        signatureUrl: z.string().url().nullable().optional(),
-        stampUrl: z.string().url().nullable().optional(),
+        logoUrl: httpUrl.nullable(),
+        signatureUrl: httpUrl.nullable().optional(),
+        stampUrl: httpUrl.nullable().optional(),
         primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
       }),
     );

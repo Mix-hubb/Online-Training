@@ -1,13 +1,17 @@
 <script setup lang="ts">
-// Home page CMS: banners (add, reorder, hide, delete), hero texts, partner logo section, footer contact,
+// Home page CMS: banners (add, reorder, hide, delete), hero texts, partner logo section, footer contact and links,
 // pinned instructors (2026-11-30: section "instructors" { pinnedIds }, listed first on the home page).
 import { computed, onMounted, ref } from 'vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
+import PlatformIcon from '@/components/common/PlatformIcon.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
+import DragGrip from '@/components/common/DragGrip.vue';
+import { useSortable } from '@/composables/useSortable';
 import ImageUpload from '@/components/admin/ImageUpload.vue';
 import * as api from '@/api/admin/landing';
 import * as insApi from '@/api/admin/instructors';
 import { errorMessage } from '@/api/client';
+import { MAX_CONTACT_LINKS, PLATFORMS, type FooterLink } from '@/utils/contact';
 import { useLanding } from '@/composables/useLanding';
 
 const banners = ref<api.Banner[]>([]);
@@ -49,13 +53,9 @@ function addPin() {
   setPins([...pinnedIds.value, pickIns.value]);
   pickIns.value = null;
 }
-function movePin(i: number, d: -1 | 1) {
-  const ids = [...pinnedIds.value];
-  const j = i + d;
-  if (j < 0 || j >= ids.length) return;
-  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  setPins(ids);
-}
+// Drag by the grip, or arrow keys on the grip. Pins are kept with Save changes; banners save on drop.
+const pinList = computed<string[]>({ get: () => pinnedIds.value, set: setPins });
+const sortPins = useSortable(pinList, (id) => id, () => undefined);
 const unpin = (id: string) => setPins(pinnedIds.value.filter((x) => x !== id));
 const field = (s: api.Section, k: string) => String(s.content[k] ?? '');
 
@@ -82,14 +82,15 @@ async function removeBanner(b: api.Banner) {
   await load();
   void reloadLanding(true);
 }
-async function move(i: number, d: -1 | 1) {
-  const ids = banners.value.map((b) => b.id);
-  const j = i + d;
-  if (j < 0 || j >= ids.length) return;
-  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  banners.value = await api.reorderBanners(ids);
-  void reloadLanding(true);
-}
+const sortBanners = useSortable(banners, (b) => b.id, async (list) => {
+  try {
+    banners.value = await api.reorderBanners(list.map((b) => b.id));
+    void reloadLanding(true);
+  } catch (e) {
+    err.value = errorMessage(e);
+    await load();
+  }
+});
 async function saveSections() {
   err.value = '';
   try {
@@ -102,6 +103,12 @@ async function saveSections() {
     err.value = errorMessage(e);
   }
 }
+const links = computed(() => (footer.value?.content.links ?? []) as FooterLink[]);
+const setLinks = (l: FooterLink[]) => footer.value && (footer.value.content = { ...footer.value.content, links: l });
+const setLink = (i: number, patch: Partial<FooterLink>) => setLinks(links.value.map((l, k) => (k === i ? { ...l, ...patch } : l)));
+const platformItems = Object.entries(PLATFORMS).map(([value, title]) => ({ value, title }));
+const linkRule = (v: string) => /^https?:\/\/[^\s]+\.[^\s]+/i.test(v) || 'Paste the full link, starting with https://';
+
 function setField(s: api.Section, k: string, v: string) {
   s.content = { ...s.content, [k]: v };
 }
@@ -129,12 +136,9 @@ function setField(s: api.Section, k: string, v: string) {
         </div>
       </div>
       <div v-if="!banners.length" class="text-body-2 text-muted">No banners. The home page shows the headline below instead.</div>
-      <ol v-else class="rows">
-        <li v-for="(b, i) in banners" :key="b.id">
-          <span class="order">
-            <button type="button" class="arrow" :disabled="i === 0" :aria-label="`Move banner ${i + 1} up`" @click="move(i, -1)">▲</button>
-            <button type="button" class="arrow" :disabled="i === banners.length - 1" :aria-label="`Move banner ${i + 1} down`" @click="move(i, 1)">▼</button>
-          </span>
+      <TransitionGroup v-else tag="ol" name="reorder" class="rows" data-sort-list>
+        <li v-for="(b, i) in banners" :key="b.id" :class="{ 'is-dragging': sortBanners.dragKey.value === b.id }" :data-sort-row="i">
+          <DragGrip :name="b.altText || `banner ${i + 1}`" :sort-key="b.id" @pointerdown="sortBanners.onPointerDown($event, b)" @keydown="sortBanners.onKeyDown($event, b)" />
           <span class="thumb" :style="{ opacity: b.isActive ? 1 : 0.45 }"><img :src="b.imageUrl" alt="" /></span>
           <span class="info">
             <span class="d-block font-weight-bold text-truncate">{{ b.altText || `Banner ${i + 1}` }}</span>
@@ -146,7 +150,7 @@ function setField(s: api.Section, k: string, v: string) {
             <button type="button" class="row-link danger" @click="removeBanner(b)">Delete</button>
           </span>
         </li>
-      </ol>
+      </TransitionGroup>
       <p class="ma-0 text-caption text-muted">Use 16:9 images, 1920 × 1080 px or larger, with the subject near the middle (the edges are cropped on some screens). Banners show in this order on the home page.</p>
     </section>
 
@@ -195,19 +199,16 @@ function setField(s: api.Section, k: string, v: string) {
           <v-btn color="primary" variant="flat" :disabled="!pickIns || pinnedIds.length >= MAX_PINS" @click="addPin">Pin</v-btn>
         </div>
         <div v-if="!pinnedIds.length" class="text-body-2 text-muted">No pinned instructors. The home page lists everyone by name.</div>
-        <ol v-else class="rows">
-          <li v-for="(id, i) in pinnedIds" :key="id">
-            <span class="order">
-              <button type="button" class="arrow" :disabled="i === 0" :aria-label="`Move ${byId.get(id)?.name} up`" @click="movePin(i, -1)">▲</button>
-              <button type="button" class="arrow" :disabled="i === pinnedIds.length - 1" :aria-label="`Move ${byId.get(id)?.name} down`" @click="movePin(i, 1)">▼</button>
-            </span>
+        <TransitionGroup v-else tag="ol" name="reorder" class="rows" data-sort-list>
+          <li v-for="(id, i) in pinnedIds" :key="id" :class="{ 'is-dragging': sortPins.dragKey.value === id }" :data-sort-row="i">
+            <DragGrip :name="byId.get(id)?.name ?? 'instructor'" :sort-key="id" @pointerdown="sortPins.onPointerDown($event, id)" @keydown="sortPins.onKeyDown($event, id)" />
             <span class="info">
               <span class="d-block font-weight-bold text-truncate">{{ i + 1 }}. {{ byId.get(id)?.name }}</span>
               <span class="d-block text-caption text-muted text-truncate">{{ byId.get(id)?.headline }}</span>
             </span>
             <button type="button" class="row-link danger" @click="unpin(id)">Unpin</button>
           </li>
-        </ol>
+        </TransitionGroup>
       </section>
 
       <section class="panel pa-6 d-flex flex-column ga-1" aria-labelledby="ft-h">
@@ -219,6 +220,29 @@ function setField(s: api.Section, k: string, v: string) {
           <v-text-field :model-value="field(footer, 'website')" label="Website" placeholder="Website URL" @update:model-value="setField(footer, 'website', $event)" />
         </div>
         <v-textarea :model-value="field(footer, 'address')" label="Address" rows="2" auto-grow placeholder="Company address" @update:model-value="setField(footer, 'address', $event)" />
+        <p class="text-body-2 text-muted mb-4">In the footer, the address opens the map, the phone number starts a call, the email opens a new message and the website opens the site.</p>
+        <h3 class="h3 mb-1">Contact links</h3>
+        <p class="text-body-2 text-muted mb-3">Links to your pages and chats. Each one is shown with the icon of its platform. Switch a link to Hide to keep it here but not in the footer, then click Save changes.</p>
+        <ul class="clinks">
+          <li v-for="(l, i) in links" :key="i" :class="{ off: l.visible === false }">
+            <span class="clicon"><PlatformIcon :platform="l.platform" /></span>
+            <v-select :model-value="l.platform" :items="platformItems" label="Platform" density="comfortable" class="cp" @update:model-value="setLink(i, { platform: $event })" />
+            <v-text-field :model-value="l.url" label="Link" placeholder="https://" density="comfortable" class="cu" maxlength="500" :rules="[linkRule]" @update:model-value="setLink(i, { url: $event.trim() })" />
+            <v-text-field :model-value="l.label" label="Text shown (optional)" :placeholder="PLATFORMS[l.platform]" density="comfortable" class="ct" maxlength="60" @update:model-value="setLink(i, { label: $event })" />
+            <v-switch
+              :model-value="l.visible !== false"
+              color="primary"
+              hide-details
+              density="comfortable"
+              class="cs"
+              :label="l.visible === false ? 'Hide' : 'Show'"
+              :aria-label="`Show the ${PLATFORMS[l.platform]} link in the footer`"
+              @update:model-value="setLink(i, { visible: !!$event })"
+            />
+            <v-btn icon="mdi-delete-outline" variant="text" color="error" :aria-label="`Remove ${PLATFORMS[l.platform]} link`" @click="setLinks(links.filter((_, k) => k !== i))" />
+          </li>
+        </ul>
+        <div><v-btn variant="outlined" prepend-icon="mdi-plus" :disabled="links.length >= MAX_CONTACT_LINKS" @click="setLinks([...links, { platform: 'facebook', label: '', url: '', visible: true }])">Add contact link</v-btn></div>
       </section>
     </template>
     <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
@@ -226,6 +250,46 @@ function setField(s: api.Section, k: string, v: string) {
 </template>
 
 <style scoped>
+.h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.clinks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.clinks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+}
+.clicon {
+  flex: none;
+  width: 32px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ot-text-2);
+}
+.clinks .cp {
+  flex: 0 1 180px;
+}
+.clinks .cu {
+  flex: 2 1 260px;
+}
+.clinks .ct {
+  flex: 1 1 180px;
+}
+.clinks .cs {
+  flex: 0 0 112px;
+}
+.clinks .off :is(.clicon, .cp, .cu, .ct) {
+  opacity: 0.5;
+}
 .h2 {
   margin: 0;
   font-size: 17px;
@@ -256,30 +320,6 @@ function setField(s: api.Section, k: string, v: string) {
 }
 .rows li:last-child {
   border-bottom: 1px solid var(--ot-border);
-}
-.order {
-  display: flex;
-  flex: none;
-}
-/* Move up / down: side by side, each a 44px target. */
-.arrow {
-  width: var(--ot-control-h);
-  height: var(--ot-control-h);
-  border: 0;
-  border-radius: var(--ot-radius-control);
-  background: none;
-  cursor: pointer;
-  font-size: 11px;
-  color: var(--ot-muted);
-  transition: background var(--ot-transition), color var(--ot-transition);
-}
-.arrow:hover:not(:disabled) {
-  background: var(--ot-accent-hover);
-  color: var(--ot-accent-strong);
-}
-.arrow:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
 }
 .thumb {
   width: 128px;

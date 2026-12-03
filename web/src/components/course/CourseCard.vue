@@ -3,6 +3,7 @@
 // level / lessons / length, and the price with USD and THB labelled on separate lines.
 import { computed } from 'vue';
 import CourseCover from './CourseCover.vue';
+import RatingBadge from '@/components/review/RatingBadge.vue';
 import type { CourseCard } from '@/types';
 import { duration, levelLabel, money } from '@/utils/format';
 import { topicTone } from '@/utils/topic';
@@ -21,6 +22,7 @@ const enrolled = computed(() => props.cta === 'Enrolled');
       <div class="body">
         <span v-if="course.category" class="topic" :style="{ background: `var(--ot-topic-${tone}-bg)`, color: `var(--ot-topic-${tone}-fg)` }">{{ course.category.name }}</span>
         <div class="title">{{ course.title }}</div>
+        <RatingBadge :rating="course.rating" />
         <p v-if="course.summary" class="summary clamp-2">{{ course.summary }}</p>
         <div class="meta">
           <span><v-icon icon="mdi-signal-cellular-2" size="16" />{{ levelLabel[course.level] }}</span>

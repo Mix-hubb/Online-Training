@@ -16,6 +16,8 @@ const sections: LegalSection[] = [
     title: 'What we collect',
     items: [
       'Account: your name, email address, and your password (stored only as a secure hash, never in plain text). If you sign in with Google, we get your name, email and Google account ID from Google.',
+      'Profile details you choose to give: phone number, year of birth, country and city, work, education, licence number and learning goals. Only you and our admins see them.',
+      'Partner companies: registration, tax and contact details of the company, and the names of its contact persons and signatory.',
       'Learning: the courses you enroll in, which lessons you watched and how far, your final test answers and scores, and your certificates.',
       'Orders: what you bought, the price, the payment method, the payment status and the receipt link. For bank transfers, the slip image you upload.',
       'Messages: what you write to our support team or a course instructor, and images you attach.',
@@ -27,7 +29,7 @@ const sections: LegalSection[] = [
     title: 'What we do not collect',
     items: [
       'We do not see or store your full card number. Card details go straight to Stripe.',
-      'We do not use advertising or tracking cookies.',
+      'We do not use advertising cookies, and no optional cookie runs without your permission.',
       'We do not sell your personal data.',
     ],
   },
@@ -55,7 +57,9 @@ const sections: LegalSection[] = [
     id: 'cookies',
     title: 'Cookies',
     paragraphs: [
-      'We use one cookie that keeps you logged in. It is required for the site to work and cannot be read by page scripts. Stripe may set its own cookies on its checkout page, and Google may when you use Google sign-in.',
+      'Necessary cookies: one keeps you logged in (page scripts cannot read it) and one remembers your cookie choice for 180 days. The site needs them to work.',
+      'Optional cookies: analytics would show us how the site is used. We do not use any at the moment, and they would only run if you allow them. You can accept, reject or change your choice at any time with "Cookie settings" at the bottom of every page.',
+      'Stripe may set its own cookies on its checkout page, and Google may when you use Google sign-in.',
     ],
   },
   {

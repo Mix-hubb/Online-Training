@@ -44,7 +44,7 @@ const methodName = computed(() => (isUsdt.value ? 'USDT transfer' : 'bank transf
 const ready = computed(() => !!order.value && (isUsdt.value || !!bank.value));
 const pendingSlip = computed(() => slips.value.find((s) => s.status === 'PENDING'));
 const lastRejected = computed(() => (slips.value[0]?.status === 'REJECTED' ? slips.value[0] : null));
-const slipLabel: Record<Slip['status'], string> = { PENDING: 'Being checked', APPROVED: 'Confirmed', REJECTED: 'Not accepted' };
+const slipLabel: Record<Slip['status'], string> = { PENDING: 'Being checked', APPROVED: 'Approved', REJECTED: 'Not accepted' };
 function pickFile(e: Event) {
   file.value = (e.target as HTMLInputElement).files?.[0] ?? null;
 }
@@ -97,7 +97,7 @@ const tone = (s: Slip['status']) => (s === 'APPROVED' ? 'success' : s === 'REJEC
     <template v-else>
       <div>
         <h1 class="page-title mb-1">Checkout</h1>
-        <p class="page-sub">Pay by {{ methodName }}, then upload your slip. The course opens right away.</p>
+        <p class="page-sub">Pay by {{ methodName }}, then upload your slip. The course opens after our team approves it.</p>
       </div>
       <div class="cols">
         <div class="main-col">
@@ -113,9 +113,9 @@ const tone = (s: Slip['status']) => (s === 'APPROVED' ? 'success' : s === 'REJEC
 
           <section v-if="isUsdt && !expired" class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="bk">
             <h2 id="bk" class="h2">USDT transfer</h2>
-            <StatusPill class="align-self-start" :label="order.status === 'PAID' ? 'Status: paid' : pendingSlip ? 'Status: payment being checked' : 'Status: awaiting slip'" :tone="order.status === 'PAID' ? 'success' : pendingSlip ? 'info' : 'warning'" />
+            <StatusPill class="align-self-start" :label="order.status === 'PAID' ? 'Status: paid' : pendingSlip ? 'Status: waiting for approval' : 'Status: awaiting slip'" :tone="order.status === 'PAID' ? 'success' : pendingSlip ? 'info' : 'warning'" />
             <p class="text-body-2 text-muted ma-0" style="line-height: 1.6">
-              Send at least the amount below from your own wallet or exchange, then upload a screenshot of the transfer. The course opens as soon as you upload it, and we check the payment afterwards.
+              Send at least the amount below from your own wallet or exchange, then upload a screenshot of the transfer. Our team checks the payment, and the course opens as soon as it is approved.
             </p>
             <div class="callout warning">
               <span>Send <strong>USDT only</strong>, on the <strong>{{ order.payNetwork }}</strong> network. USDT sent on another network, or another coin, is lost and cannot be returned. Exchange and network fees are yours, so the amount that arrives must be at least the amount below.</span>
@@ -134,8 +134,8 @@ const tone = (s: Slip['status']) => (s === 'APPROVED' ? 'success' : s === 'REJEC
           </section>
           <section v-else-if="bank && !expired" class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="bk">
             <h2 id="bk" class="h2">Bank transfer</h2>
-            <StatusPill class="align-self-start" :label="order.status === 'PAID' ? 'Status: paid' : pendingSlip ? 'Status: payment being checked' : 'Status: awaiting slip'" :tone="order.status === 'PAID' ? 'success' : pendingSlip ? 'info' : 'warning'" />
-            <p class="text-body-2 text-muted ma-0" style="line-height: 1.6">Transfer exactly the amount below, then upload your transfer slip. The course opens as soon as you upload it, and we check the payment afterwards.</p>
+            <StatusPill class="align-self-start" :label="order.status === 'PAID' ? 'Status: paid' : pendingSlip ? 'Status: waiting for approval' : 'Status: awaiting slip'" :tone="order.status === 'PAID' ? 'success' : pendingSlip ? 'info' : 'warning'" />
+            <p class="text-body-2 text-muted ma-0" style="line-height: 1.6">Transfer exactly the amount below, then upload your transfer slip. Our team checks the payment, and the course opens as soon as it is approved.</p>
             <div v-if="bank.placeholder" class="callout warning">Bank details have not been set by the admin yet. Do not transfer until real details are shown.</div>
             <dl class="dl">
               <dt>Amount to transfer</dt>
@@ -155,15 +155,14 @@ const tone = (s: Slip['status']) => (s === 'APPROVED' ? 'success' : s === 'REJEC
           <section v-if="lastRejected && !expired && order.status === 'AWAITING_SLIP' && !pendingSlip" class="panel rejected pa-6 d-flex flex-column ga-2">
             <h2 class="h2" style="color: var(--ot-danger)">Slip not accepted</h2>
             <p class="text-body-2 text-2 ma-0" style="line-height: 1.6"><strong>Reason from our team:</strong> {{ lastRejected.reason || 'No reason given.' }}</p>
-            <p class="text-body-2 text-2 ma-0" style="line-height: 1.6">The course is closed until you upload a correct slip. Your progress is saved.</p>
+            <p class="text-body-2 text-2 ma-0" style="line-height: 1.6">Upload a correct slip below. The course opens after it is approved.</p>
           </section>
 
           <section v-if="pendingSlip && order.status !== 'PAID'" class="panel pa-6 d-flex flex-column ga-3">
-            <h2 class="h2">Slip received. You can start now.</h2>
-            <p class="text-body-2 text-muted ma-0" style="line-height: 1.6">We check the payment later and email you when it is confirmed. If the slip or the amount is wrong, the course closes until you send a correct slip.</p>
+            <h2 class="h2">Slip received. Waiting for approval.</h2>
+            <p class="text-body-2 text-muted ma-0" style="line-height: 1.6">Our team is checking your payment. You can start the course after it is approved, and we will email you the result. You do not need to send anything else.</p>
             <div class="d-flex flex-wrap ga-4 align-center">
-              <v-btn color="primary" min-height="48" :to="`/learn/${order.course?.slug}`">Start learning</v-btn>
-              <router-link to="/profile/orders" class="link">Go to my orders</router-link>
+              <v-btn color="primary" min-height="48" to="/profile/orders">Go to my orders</v-btn>
             </div>
           </section>
           <section v-else-if="order.status === 'AWAITING_SLIP' && !expired" class="panel pa-6 d-flex flex-column ga-4">

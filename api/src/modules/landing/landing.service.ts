@@ -2,6 +2,12 @@
 import { prisma } from '../../db.js';
 import { SETTINGS_KEYS } from '../payments/usdt-wallet.js';
 
+/** Footer links the admin switched to Hide do not leave the api. */
+function withoutHiddenLinks(content: unknown) {
+  const c = content as { links?: unknown } | null;
+  return Array.isArray(c?.links) ? { ...c, links: c.links.filter((l) => l?.visible !== false) } : content;
+}
+
 export async function loadLanding() {
   const [banners, sections, partners] = await Promise.all([
     prisma.banner.findMany({ where: { isActive: true }, orderBy: { order: 'asc' } }),
@@ -14,7 +20,7 @@ export async function loadLanding() {
     }),
   ]);
   const byKey: Record<string, { content: unknown; isVisible: boolean; order: number }> = {};
-  for (const s of sections) byKey[s.key] = { content: s.content, isVisible: s.isVisible, order: s.order };
+  for (const s of sections) byKey[s.key] = { content: s.key === 'footer' ? withoutHiddenLinks(s.content) : s.content, isVisible: s.isVisible, order: s.order };
   return {
     banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, linkUrl: b.linkUrl, altText: b.altText })),
     sections: byKey,

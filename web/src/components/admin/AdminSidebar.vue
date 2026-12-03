@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (support, payment slips).
+// Admin sidebar: shared StaffSidebar with the admin menu and queue counts (courses to approve, support, payment slips).
 // Grading is done by instructors only (admin grading page removed 2026-12-01).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -8,11 +8,11 @@ import * as dashApi from '@/api/admin/dashboard';
 
 const open = defineModel<boolean | null>({ default: null });
 const route = useRoute();
-const counts = ref({ support: 0, slips: 0 });
+const counts = ref({ courses: 0, support: 0, slips: 0 });
 
 const items = computed(() => [
   { to: '/admin', title: 'Dashboard', exact: true },
-  { to: '/admin/courses', title: 'Courses' },
+  { to: '/admin/courses', title: 'Courses', count: counts.value.courses },
   { to: '/admin/support', title: 'Support inbox', count: counts.value.support },
   { to: '/admin/payments/review', title: 'Payment slips', count: counts.value.slips },
   { to: '/admin/instructors', title: 'Instructors' },
@@ -31,17 +31,17 @@ const items = computed(() => [
 async function loadCounts() {
   try {
     const d = await dashApi.dashboard();
-    counts.value = { support: d.openSupport, slips: d.slipsWaiting };
+    counts.value = { courses: d.coursesWaiting, support: d.openSupport, slips: d.slipsWaiting };
   } catch {
     /* badges are optional */
   }
 }
 onMounted(loadCounts);
-// Slips and support change the counts: refresh after leaving those pages.
+// Course reviews, slips and support change the counts: refresh after leaving those pages.
 watch(
   () => route.path,
   (_to, from) => {
-    if (from && /\/admin\/(payments|support)/.test(from)) void loadCounts();
+    if (from && /\/admin\/(payments|support|courses)/.test(from)) void loadCounts();
   },
 );
 </script>

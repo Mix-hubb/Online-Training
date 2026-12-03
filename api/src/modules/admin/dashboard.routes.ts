@@ -1,6 +1,6 @@
 // Admin dashboard.
-//   GET /admin/dashboard?tz  (published courses, learners, sales this month per currency, grading queue, slips,
-//   instructor applications waiting, recent orders)
+//   GET /admin/dashboard?tz  (published courses, learners, sales this month per currency, slips,
+//   courses waiting for review, instructor applications waiting, recent orders)
 import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
@@ -29,13 +29,13 @@ dashboardRouter.get(
   '/dashboard',
   h(async (req, res) => {
     const { tz = 'UTC' } = query(req, reportQuery.pick({ tz: true }));
-    const [published, drafts, learners, enrollments, sales, grading, slips, openSupport, instructorsWaiting, recent] = await Promise.all([
+    const [published, drafts, learners, enrollments, sales, coursesWaiting, slips, openSupport, instructorsWaiting, recent] = await Promise.all([
       prisma.course.count({ where: { status: 'PUBLISHED' } }),
       prisma.course.count({ where: { status: 'DRAFT' } }),
       prisma.user.count({ where: { role: 'USER' } }),
       prisma.enrollment.count({ where: { suspendedAt: null } }),
       salesThisMonth(tz),
-      prisma.quizAttempt.count({ where: { status: 'PENDING_REVIEW' } }),
+      prisma.course.count({ where: { status: 'IN_REVIEW' } }),
       prisma.paymentSlip.count({ where: { status: 'PENDING' } }),
       prisma.supportThread.count({ where: { type: 'SUPPORT', status: 'OPEN' } }),
       prisma.instructorProfile.count({ where: { status: 'PENDING' } }),
@@ -52,7 +52,7 @@ dashboardRouter.get(
       learners,
       enrollments,
       salesThisMonth: sales.map((s) => ({ currency: s.currency, amountMinor: Number(s.amountMinor), orders: s.orders })),
-      gradingWaiting: grading,
+      coursesWaiting,
       slipsWaiting: slips,
       openSupport,
       instructorsWaiting,

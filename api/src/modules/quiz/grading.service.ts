@@ -2,6 +2,7 @@
 // passed = score / maxScore >= passPercent / 100. On pass -> certificate + notification + mail (after commit:
 // callers start the transaction with transactionWithMail).
 // After a final failed grade -> cycle reset if no attempts are left.
+import { Prisma } from '@prisma/client';
 import type { Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { notify } from '../../lib/notify.js';
@@ -15,6 +16,16 @@ export function isPass(score: number, maxScore: number, passPercent: number): bo
   return maxScore > 0 && score * 100 >= passPercent * maxScore;
 }
 
+/** Saves points (and comments, when given) for many answers in one statement: one round trip whatever the test length. */
+async function savePoints(tx: Tx, rows: { id: string; points: number; comment?: string | null }[], withComment = false) {
+  if (!rows.length) return;
+  await tx.$executeRaw`
+    UPDATE "AttemptAnswer" a
+    SET "pointsAwarded" = t.points ${withComment ? Prisma.sql`, "adminComment" = t.comment` : Prisma.empty}
+    FROM json_to_recordset(${JSON.stringify(rows)}::json) AS t(id text, points int, comment text)
+    WHERE a."id" = t.id`;
+}
+
 /** First grading pass after submit: MCQ auto points; essays with text -> PENDING_REVIEW. */
 export async function autoGrade(tx: Tx, attemptId: string) {
   const a = await tx.quizAttempt.findUniqueOrThrow({
@@ -22,17 +33,19 @@ export async function autoGrade(tx: Tx, attemptId: string) {
     include: { answers: true, quiz: { include: { questions: { include: { options: true } } } } },
   });
   let needsReview = false;
+  const points: { id: string; points: number }[] = [];
   for (const q of a.quiz.questions) {
     const ans = a.answers.find((x) => x.questionId === q.id);
     if (q.type === 'MCQ') {
       const right = Boolean(ans?.optionId && q.options.find((o) => o.id === ans.optionId)?.isCorrect);
-      if (ans) await tx.attemptAnswer.update({ where: { id: ans.id }, data: { pointsAwarded: right ? q.points : 0 } });
+      if (ans) points.push({ id: ans.id, points: right ? q.points : 0 });
     } else if (ans?.essayText?.trim()) {
       needsReview = true;
     } else if (ans) {
-      await tx.attemptAnswer.update({ where: { id: ans.id }, data: { pointsAwarded: 0 } });
+      points.push({ id: ans.id, points: 0 });
     }
   }
+  await savePoints(tx, points);
   if (needsReview) {
     await tx.quizAttempt.update({ where: { id: attemptId }, data: { status: 'PENDING_REVIEW', submittedAt: a.submittedAt ?? new Date() } });
     return;
@@ -90,6 +103,7 @@ export async function gradeEssays(
     if (!a) throw new AppError('NOT_FOUND', 404);
     if (a.status !== 'PENDING_REVIEW') throw new AppError('ATTEMPT_ALREADY_SUBMITTED', 409, 'This attempt is already graded');
     const essays = a.quiz.questions.filter((q) => q.type === 'ESSAY');
+    const rows: { id: string; points: number; comment: string | null }[] = [];
     for (const q of essays) {
       const g = grades.find((x) => x.questionId === q.id);
       const ans = a.answers.find((x) => x.questionId === q.id);
@@ -97,9 +111,10 @@ export async function gradeEssays(
       if (!g && ans.pointsAwarded === null) throw new AppError('VALIDATION_FAILED', 400, `Points missing for question ${q.order}`);
       if (g) {
         if (g.points > q.points) throw new AppError('VALIDATION_FAILED', 400, `Question ${q.order}: max ${q.points} points`);
-        await tx.attemptAnswer.update({ where: { id: ans.id }, data: { pointsAwarded: g.points, adminComment: g.comment ?? null } });
+        rows.push({ id: ans.id, points: g.points, comment: g.comment ?? null });
       }
     }
+    await savePoints(tx, rows, true);
     const result = await finalize(tx, attemptId);
     if (!result.passed) {
       const c = a.enrollment.course;

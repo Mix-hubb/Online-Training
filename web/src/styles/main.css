@@ -138,6 +138,16 @@ a {
   color: var(--ot-accent-strong);
 }
 
+/* Vuetify's text classes ask for Roboto, which this site does not load. */
+.text-body-1,
+.text-body-2,
+.text-subtitle-1,
+.text-subtitle-2,
+.text-caption,
+.text-h6 {
+  font-family: inherit !important;
+}
+
 /* Headings and big numbers use the display font */
 h1,
 h2,
@@ -324,6 +334,39 @@ button.panel:hover,
 .v-overlay__content > .v-card,
 .v-menu > .v-overlay__content {
   box-shadow: var(--ot-shadow-pop) !important;
+}
+/* Vuetify dropdown lists (v-select, v-autocomplete): same look as OtSelect. */
+.v-select__content,
+.v-autocomplete__content,
+.v-combobox__content {
+  margin-top: 6px;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-card) !important;
+}
+.v-select__content > .v-list,
+.v-autocomplete__content > .v-list,
+.v-combobox__content > .v-list {
+  padding: 6px;
+}
+.v-select__content .v-list-item,
+.v-autocomplete__content .v-list-item,
+.v-combobox__content .v-list-item {
+  min-height: 42px;
+  padding-inline: 12px !important;
+  border-radius: var(--ot-radius-control) !important;
+  color: var(--ot-text-2);
+}
+.v-select__content .v-list-item--active,
+.v-autocomplete__content .v-list-item--active,
+.v-combobox__content .v-list-item--active {
+  background: var(--ot-accent-tint);
+  color: var(--ot-accent-strong);
+  font-weight: 600;
+}
+.v-select__content .v-list-item--active > .v-list-item__overlay,
+.v-autocomplete__content .v-list-item--active > .v-list-item__overlay,
+.v-combobox__content .v-list-item--active > .v-list-item__overlay {
+  opacity: 0;
 }
 .v-alert {
   border-radius: var(--ot-radius-control) !important;
@@ -527,9 +570,11 @@ a.stat {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* Beside the side menu: uses the whole width, and stays in the middle on very wide screens. */
 .admin-page {
   padding: 32px 36px 64px;
-  max-width: var(--ot-page-max);
+  max-width: 1800px;
+  margin: 0 auto;
 }
 
 /* Tables: white panel, uppercase muted headers, row dividers */
@@ -636,7 +681,7 @@ table.data-table td.text-right {
 .auth-wrap {
   display: flex;
   justify-content: center;
-  padding: 32px 0 56px;
+  padding: 32px var(--ot-gutter) 56px;
 }
 .auth-col {
   width: 100%;
@@ -650,6 +695,20 @@ table.data-table td.text-right {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+/* Same space between all fields; a message sits close to its own field (fields use hide-details="auto"). */
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+@media (max-width: 480px) {
+  .auth-wrap {
+    padding: 20px 16px 48px;
+  }
+  .auth-card {
+    padding: 24px 20px;
+  }
 }
 .auth-card h1 {
   margin: 0;
@@ -768,9 +827,8 @@ table.data-table td.text-right {
   font-weight: 600;
 }
 
-/* Native filter controls (search / select) used on list pages */
-.ot-input,
-.ot-select {
+/* Filter controls used on list pages; dropdowns are components/common/OtSelect.vue */
+.ot-input {
   width: 100%;
   height: var(--ot-control-h);
   padding: 0 14px;
@@ -782,12 +840,10 @@ table.data-table td.text-right {
   font-family: inherit;
   transition: border-color var(--ot-transition);
 }
-.ot-input:hover,
-.ot-select:hover {
+.ot-input:hover {
   border-color: var(--ot-muted);
 }
-.ot-input:disabled,
-.ot-select:disabled {
+.ot-input:disabled {
   background: var(--ot-raised);
   color: var(--ot-faint);
   cursor: not-allowed;
@@ -795,12 +851,7 @@ table.data-table td.text-right {
 .ot-input::placeholder {
   color: var(--ot-faint);
 }
-.ot-select {
-  padding: 0 12px;
-  appearance: auto;
-}
-.ot-input:focus,
-.ot-select:focus {
+.ot-input:focus {
   outline: 2px solid var(--ot-accent);
   outline-offset: -1px;
   border-color: var(--ot-accent);
@@ -930,4 +981,31 @@ table.data-table td.text-right {
   box-shadow: none !important;
   background: transparent !important;
   min-height: 0;
+}
+
+/* Printing (receipts): only the page itself */
+@media print {
+  .no-print,
+  .v-app-bar,
+  footer {
+    display: none !important;
+  }
+  .v-main {
+    padding: 0 !important;
+  }
+}
+
+/* Drag-to-reorder lists (useSortable + DragGrip, 2026-12-04). */
+.is-dragging {
+  opacity: 0.6;
+  outline: 2px dashed var(--ot-accent);
+  outline-offset: -2px;
+}
+.reorder-move {
+  transition: transform 160ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reorder-move {
+    transition: none;
+  }
 }

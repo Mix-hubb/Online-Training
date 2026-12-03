@@ -5,7 +5,7 @@
 //   GET  /courses/:slug/learn       (lessons + progress for current cycle + lock state + quiz lock)
 //   GET  /lessons/:id/play          (signed short-lived URL; owner, admin or assigned instructor; LOCKED if previous not done;
 //                                    a free preview lesson of a PUBLISHED course: anyone, no account needed)
-//   PUT  /lessons/:id/progress      { position, watchedDelta }
+//   PUT  /lessons/:id/progress      { position, furthest }
 import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
@@ -89,7 +89,7 @@ learningRouter.get(
       : freeOnly
         ? new Set<string>()
         : new Set(ids);
-    const states = lessonStates(ids, done).map((st, i) => {
+    const states = lessonStates(course.lessons, done).map((st, i) => {
       const free = course.lessons[i].isFreePreview;
       return { ...st, unlocked: freeOnly ? free : st.unlocked || free };
     });
@@ -125,7 +125,7 @@ learningRouter.get(
             timeLimitMin: course.quiz.timeLimitMin,
             maxAttempts: course.quiz.maxAttempts,
             attemptsUsed,
-            unlocked: !freeOnly && (preview || quizUnlocked(ids, done)),
+            unlocked: !freeOnly && (preview || quizUnlocked(course.lessons, done)),
           }
         : null,
     });
@@ -145,21 +145,19 @@ learningRouter.get(
     if (!lesson) throw new AppError('NOT_FOUND', 404);
     const isFree = lesson.isFreePreview && lesson.course.status === 'PUBLISHED';
     if (!user && !isFree) throw new AppError('UNAUTHENTICATED', 401);
+    // Admins and the course's instructors check the content: every lesson opens, in any order, even when they are enrolled too.
+    const staff = !!user && (await staffCanPreview(user.id, user.role, lesson.courseId));
+    if (!staff && !enrollment && !isFree) throw new AppError('NOT_ENROLLED', 403);
     const [, progress] = await Promise.all([
-      enrollment
-        ? assertLessonUnlocked(enrollment, lesson)
-        : isFree || !user
-          ? Promise.resolve()
-          : staffCanPreview(user.id, user.role, lesson.courseId).then((ok) => {
-              if (!ok) throw new AppError('NOT_ENROLLED', 403);
-            }),
+      enrollment && !staff ? assertLessonUnlocked(enrollment, lesson) : null,
       enrollment
         ? prisma.lessonProgress.findUnique({
             where: { enrollmentId_lessonId_cycle: { enrollmentId: enrollment.id, lessonId: lesson.id, cycle: enrollment.cycle } },
           })
         : null,
     ]);
-    if (!lesson.bunnyVideoId || lesson.videoStatus !== 'READY') throw new AppError('NOT_FOUND', 404, 'Video is not ready yet');
+    // Staff may try a video that is still marked as processing (its first qualities often play already).
+    if (!lesson.bunnyVideoId || (lesson.videoStatus !== 'READY' && !staff)) throw new AppError('NOT_FOUND', 404, 'Video is not ready yet');
     const allowed = allowedRenditions(lesson.sourceHeight, lesson.course.allow4k);
     const ready = lesson.renditions.filter((r) => r.ready).map((r) => r.height);
     const qualities = ready.length ? allowed.filter((hgt) => ready.includes(hgt)) : allowed;
@@ -167,7 +165,7 @@ learningRouter.get(
       url: await video.getSignedPlaybackUrl(lesson.bunnyVideoId, PLAY_TTL_SEC),
       expiresAt: new Date(Date.now() + PLAY_TTL_SEC * 1000),
       qualities,
-      resumeAt: progress && !progress.completed ? progress.lastPositionSec : progress?.lastPositionSec ?? 0,
+      resumeAt: progress ? (progress.completed ? progress.lastPositionSec : Math.min(progress.lastPositionSec, progress.watchedSec)) : 0,
       durationSec: lesson.durationSec,
     });
   }),

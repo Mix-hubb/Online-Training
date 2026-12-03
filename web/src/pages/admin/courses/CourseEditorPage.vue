@@ -3,6 +3,7 @@
 // 2026-11-27: instructors make and run their own courses here (/instructor/courses/...). A new course starts as a
 // draft; the owner sends it for review and an admin approves it. Admins edit only older courses without an owner
 // (instructor courses open read-only in the preview, where admins approve or send them back).
+// A course with learners cannot go back to draft (they would lose it), only to the archive.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
@@ -144,15 +145,15 @@ const tone = (s: string) => (s === 'PUBLISHED' ? 'success' : s === 'DRAFT' || s 
         <v-btn variant="outlined" :to="`${base}/courses/${course.id}/preview`">Preview as user</v-btn>
         <template v-if="asInstructor && isOwner">
           <v-btn v-if="course.status === 'IN_REVIEW'" variant="outlined" @click="setStatus('DRAFT')">Withdraw from review</v-btn>
-          <v-btn v-if="course.status === 'PUBLISHED'" variant="outlined" @click="setStatus('DRAFT')">Unpublish</v-btn>
+          <v-btn v-if="course.status === 'PUBLISHED' && !course._count.enrollments" variant="outlined" @click="setStatus('DRAFT')">Unpublish</v-btn>
           <v-btn v-if="course.status === 'PUBLISHED'" variant="outlined" @click="setStatus('ARCHIVED')">Archive</v-btn>
-          <v-btn v-if="course.status === 'ARCHIVED'" variant="outlined" @click="setStatus('DRAFT')">Back to draft</v-btn>
+          <v-btn v-if="course.status === 'ARCHIVED' && !course._count.enrollments" variant="outlined" @click="setStatus('DRAFT')">Back to draft</v-btn>
           <v-btn v-if="course.status === 'DRAFT'" color="primary" @click="confirmSubmit = true">Send for review</v-btn>
           <v-btn variant="text" color="error" @click="confirmDelete = true">Delete</v-btn>
         </template>
         <template v-else-if="!asInstructor">
           <v-btn variant="outlined" prepend-icon="mdi-account-arrow-right-outline" @click="openTransfer">Transfer to instructor</v-btn>
-          <v-btn v-if="course.status === 'PUBLISHED'" variant="outlined" @click="setStatus('DRAFT')">Unpublish</v-btn>
+          <v-btn v-if="course.status === 'PUBLISHED' && !course._count.enrollments" variant="outlined" @click="setStatus('DRAFT')">Unpublish</v-btn>
           <v-btn v-if="course.status !== 'ARCHIVED'" variant="outlined" @click="setStatus('ARCHIVED')">Archive</v-btn>
           <v-btn v-if="course.status !== 'PUBLISHED'" color="primary" @click="setStatus('PUBLISHED')">Publish</v-btn>
           <v-btn variant="text" color="error" @click="confirmDelete = true">Delete</v-btn>

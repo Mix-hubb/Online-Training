@@ -10,7 +10,8 @@ export const SESSION_COOKIE = 'ot_session';
 const SESSION_DAYS = 7;
 
 export function signSession(userId: string): string {
-  return jwt.sign({ sub: userId }, config.JWT_SECRET, { expiresIn: `${SESSION_DAYS}d` });
+  // `at` is in ms (iat only has seconds), so a session made right after a password change is told apart from older ones.
+  return jwt.sign({ sub: userId, at: Date.now() }, config.JWT_SECRET, { expiresIn: `${SESSION_DAYS}d` });
 }
 
 export function setSessionCookie(res: Response, userId: string) {
@@ -46,9 +47,12 @@ async function loadUser(req: Request) {
   const token = readToken(req);
   if (!token) return null;
   try {
-    const payload = jwt.verify(token, config.JWT_SECRET) as { sub?: string };
+    const payload = jwt.verify(token, config.JWT_SECRET) as { sub?: string; iat?: number; at?: number };
     if (!payload.sub) return null;
-    return await prisma.user.findUnique({ where: { id: payload.sub } });
+    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+    const issuedAt = payload.at ?? (payload.iat ?? 0) * 1000;
+    if (user?.sessionsValidFrom && issuedAt < user.sessionsValidFrom.getTime()) return null;
+    return user;
   } catch {
     return null;
   }

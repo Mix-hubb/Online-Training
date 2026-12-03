@@ -6,8 +6,11 @@
 // Learners see pinned courses first in the catalog, with no label.
 import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import DragGrip from '@/components/common/DragGrip.vue';
+import { useSortable } from '@/composables/useSortable';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as api from '@/api/admin/courses';
 import * as taxonomy from '@/api/admin/taxonomy';
@@ -50,20 +53,8 @@ async function pinCall(fn: () => Promise<api.PinnedCourse[]>) {
   }
 }
 const togglePin = (c: api.AdminCourseRow) => pinCall(() => (c.pinOrder === null ? api.pin(c.id) : api.unpin(c.id)));
-function move(from: number, to: number) {
-  if (to < 0 || to >= pinned.value.length || from === to) return;
-  const list = [...pinned.value];
-  const [item] = list.splice(from, 1);
-  list.splice(to, 0, item);
-  pinned.value = list;
-  void pinCall(() => api.reorderPins(list.map((p) => p.id)));
-}
-const dragFrom = ref<number | null>(null);
-const dragOver = ref<number | null>(null);
-function onDrop(i: number) {
-  if (dragFrom.value !== null) move(dragFrom.value, i);
-  dragFrom.value = dragOver.value = null;
-}
+// Drag by the grip (mouse or finger), or arrow keys on the grip. Saved on drop.
+const sortPins = useSortable(pinned, (p) => p.id, (list) => void pinCall(() => api.reorderPins(list.map((p) => p.id))));
 onMounted(async () => {
   void load();
   void loadPins();
@@ -113,20 +104,11 @@ async function doDelete() {
       <div class="grow2"><label for="aq" class="sr-only">Search courses</label><input id="aq" v-model="q.q" type="search" class="ot-input" placeholder="Search by title" /></div>
       <div class="grow1">
         <label for="as" class="sr-only">Status</label>
-        <select id="as" v-model="q.status" class="ot-select">
-          <option value="">All statuses</option>
-          <option value="IN_REVIEW">Waiting for review</option>
-          <option value="DRAFT">Draft</option>
-          <option value="PUBLISHED">Published</option>
-          <option value="ARCHIVED">Archived</option>
-        </select>
+        <OtSelect id="as" v-model="q.status" :items="[{ value: '', title: 'All statuses' }, { value: 'IN_REVIEW', title: 'Waiting for review' }, { value: 'DRAFT', title: 'Draft' }, { value: 'PUBLISHED', title: 'Published' }, { value: 'ARCHIVED', title: 'Archived' }]" />
       </div>
       <div class="grow1">
         <label for="ac" class="sr-only">Category</label>
-        <select id="ac" v-model="q.category" class="ot-select">
-          <option value="">All categories</option>
-          <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
-        </select>
+        <OtSelect id="ac" v-model="q.category" :items="[{ value: '', title: 'All categories' }, ...categories.map((c) => ({ value: c.id, title: c.name }))]" />
       </div>
     </div>
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>
@@ -137,28 +119,15 @@ async function doDelete() {
         <span class="text-body-2 text-muted">Shown first in the learner catalog, in this order. Learners see no label. Drag to reorder.</span>
       </div>
       <p v-if="!pinned.length" class="text-body-2 text-muted ma-0">No pinned courses. Use the pin button on a published course below.</p>
-      <ol v-else class="pins" :aria-busy="pinBusy">
-        <li
-          v-for="(p, i) in pinned"
-          :key="p.id"
-          class="pin-row"
-          :class="{ over: dragOver === i && dragFrom !== i }"
-          draggable="true"
-          @dragstart="dragFrom = i"
-          @dragover.prevent="dragOver = i"
-          @dragleave="dragOver = null"
-          @drop.prevent="onDrop(i)"
-          @dragend="dragFrom = dragOver = null"
-        >
-          <v-icon icon="mdi-drag-vertical" size="20" class="grip" aria-hidden="true" />
+      <TransitionGroup v-else tag="ol" name="reorder" class="pins" :aria-busy="pinBusy" data-sort-list>
+        <li v-for="(p, i) in pinned" :key="p.id" class="pin-row" :class="{ 'is-dragging': sortPins.dragKey.value === p.id }" :data-sort-row="i">
+          <DragGrip :name="p.title" :sort-key="p.id" @pointerdown="sortPins.onPointerDown($event, p)" @keydown="sortPins.onKeyDown($event, p)" />
           <span class="num">{{ i + 1 }}</span>
           <span class="cthumb sm"><CourseCover :image-url="p.thumbnailUrl" :title="p.title" size="sm" /></span>
           <span class="flex-grow-1 font-weight-medium pin-title">{{ p.title }}</span>
-          <button type="button" class="icon-btn" :disabled="pinBusy || i === 0" :aria-label="`Move ${p.title} up`" @click="move(i, i - 1)"><v-icon icon="mdi-chevron-up" size="18" /></button>
-          <button type="button" class="icon-btn" :disabled="pinBusy || i === pinned.length - 1" :aria-label="`Move ${p.title} down`" @click="move(i, i + 1)"><v-icon icon="mdi-chevron-down" size="18" /></button>
           <button type="button" class="row-link danger" :disabled="pinBusy" @click="pinCall(() => api.unpin(p.id))">Unpin</button>
         </li>
-      </ol>
+      </TransitionGroup>
     </section>
 
     <v-skeleton-loader v-if="!data" type="table" color="surface" />
@@ -250,24 +219,16 @@ async function doDelete() {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
+  padding: 4px 10px 4px 2px;
   border: 1px solid var(--ot-border);
   border-radius: var(--ot-radius-control);
   background: var(--ot-surface);
-  cursor: grab;
-}
-.pin-row.over {
-  border-color: var(--ot-accent);
-  background: var(--ot-accent-tint);
 }
 .pin-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.grip {
-  color: var(--ot-muted);
 }
 .num {
   width: 24px;

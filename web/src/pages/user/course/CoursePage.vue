@@ -11,6 +11,7 @@ import * as catalog from '@/api/catalog';
 import * as learning from '@/api/learning';
 import * as payments from '@/api/payments';
 import { ApiError, errorMessage } from '@/api/client';
+import VideoFrame from '@/components/learn/VideoFrame.vue';
 import { useHls } from '@/composables/useHls';
 import { useAuthStore } from '@/stores/auth';
 import type { CourseDetail, Currency, PayMethod } from '@/types';
@@ -32,12 +33,19 @@ const introVideo = ref<HTMLVideoElement | null>(null);
 const introOpen = ref(false);
 const introBusy = ref(false);
 const introFailed = ref(false);
-const { load: loadIntro, error: introError } = useHls(introVideo);
+const { load: loadIntro, error: introError, levels, current, setQuality } = useHls(introVideo);
 
 async function load() {
   try {
     await auth.ensureLoaded();
-    course.value = await catalog.getCourse(props.slug ?? String(route.params.slug), !!auth.user);
+    const slug = props.slug ?? String(route.params.slug);
+    course.value = await catalog.getCourse(slug, !!auth.user).catch((e: unknown) => {
+      // The session ended, or the browser did not keep the login cookie (Safari while web and api are on
+      // different sites, docs/DEPLOY.md 5): show the course as a visitor sees it, not "Course not found".
+      if (!(e instanceof ApiError && e.code === 'UNAUTHENTICATED')) throw e;
+      auth.setUser(null);
+      return catalog.getCourse(slug, false);
+    });
     method.value = course.value.paymentMethods[0] ? `${course.value.paymentMethods[0].method}:${course.value.paymentMethods[0].currency}` : null;
   } catch {
     notFound.value = true;
@@ -169,7 +177,9 @@ async function playIntro() {
         </header>
 
         <div class="media">
-          <video v-if="introOpen && !introError" ref="introVideo" class="intro" controls playsinline controlslist="nodownload" aria-label="Course introduction" @contextmenu.prevent />
+          <div v-if="introOpen && !introError" class="intro">
+            <VideoFrame :video="introVideo" :levels="levels" :current="current" @select="setQuality"><video ref="introVideo" playsinline aria-label="Course introduction" /></VideoFrame>
+          </div>
           <template v-else>
             <CourseCover class="cover-fill" :image-url="course.thumbnailUrl" :topic="course.category?.name" :title="course.title" size="lg" label />
             <template v-if="course.hasIntroVideo">
@@ -248,7 +258,7 @@ async function playIntro() {
         </template>
         <template v-else-if="pending && pending.status === 'AWAITING_SLIP'">
           <template v-if="pending.underReview">
-            <div class="callout">We are checking your transfer slip.</div>
+            <div class="callout">We are checking your transfer slip. You can start the course after it is approved.</div>
             <v-btn color="primary" block size="large" :to="transferPath(pending)">View {{ pendingName }}</v-btn>
           </template>
           <template v-else>
@@ -268,7 +278,7 @@ async function playIntro() {
           <div class="text-body-2 font-weight-medium">Payment method</div>
           <PaymentMethodPicker v-model="method" :options="course.paymentMethods" />
           <v-btn color="primary" block size="large" :loading="busy" :disabled="!method || preview" @click="buy">Buy this course</v-btn>
-          <span class="fine text-muted text-center">Card and PromptPay are processed by Stripe. You get access as soon as the payment is confirmed. With a transfer, access starts when you upload the slip.</span>
+          <span class="fine text-muted text-center">Card and PromptPay are processed by Stripe. You get access as soon as the payment is confirmed. With a transfer, access starts after our team approves your slip.</span>
         </template>
 
         <div v-if="!isPartner && auth.user && enrolled" class="d-flex flex-column ga-2">
@@ -371,8 +381,6 @@ h2 {
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  background: var(--ot-video-bg);
 }
 .play {
   position: relative;

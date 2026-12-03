@@ -15,16 +15,19 @@
 //   DELETE /admin/partners/:id             (blocked while a share or ledger entries exist)
 //   GET    /admin/partners/:id/payout-account  -> { account | null }  wire transfer details the partner or
 //          instructor entered (2026-12-01); shown when the admin pays them
+//   GET    /admin/partners/:id/company     -> { company | null }  company details, with the contract and the internal note
+//   PUT    /admin/partners/:id/contract    contract and internal note only: the partner keeps the company details
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
 import { z } from 'zod';
 import { prisma, type Tx } from '../../db.js';
 import { MAX_TOTAL_SHARE_BP } from '../revenue/ledger.service.js';
+import { companyOf, contractInput, saveCompany } from '../profile/details.routes.js';
 import { payoutAccountOf } from '../revenue/payout-account.routes.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
-import { body, email } from '../../lib/validate.js';
+import { body, email, httpUrl } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { tempPassword } from '../../lib/tokens.js';
 import { decodeImage, fileInput } from '../../lib/attachments.js';
@@ -36,8 +39,8 @@ export const partnersAdminRouter = Router();
 const fields = z.object({
   name: z.string().trim().min(1).max(150),
   contact: z.string().max(300).nullable().optional(),
-  websiteUrl: z.string().url().nullable().optional(),
-  logoUrl: z.string().url().nullable().optional(),
+  websiteUrl: httpUrl.nullable().optional(),
+  logoUrl: httpUrl.nullable().optional(),
   showLogo: z.boolean().optional(),
   logoOrder: z.number().int().optional(),
   userId: z.string().nullable().optional(),
@@ -148,6 +151,19 @@ partnersAdminRouter.get(
   }),
 );
 
+partnersAdminRouter.get('/partners/:id/company', h(async (req, res) => res.json({ company: await companyOf(req.params.id, true) })));
+
+partnersAdminRouter.put(
+  '/partners/:id/contract',
+  h(async (req, res) => {
+    const input = body(req, contractInput);
+    const exists = await prisma.partner.findUnique({ where: { id: req.params.id }, select: { id: true } });
+    if (!exists) throw new AppError('NOT_FOUND', 404);
+    await saveCompany(req.user!.id, req.params.id, input);
+    res.json({ company: await companyOf(req.params.id, true) });
+  }),
+);
+
 partnersAdminRouter.post(
   '/partners/:id/logo',
   h(async (req, res) => {
@@ -201,7 +217,7 @@ partnersAdminRouter.post(
     if (partner.user.role !== 'PARTNER') throw new AppError('VALIDATION_FAILED', 400, 'Only PARTNER logins are reset here');
     const password = tempPassword();
     await prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: partner.user!.id }, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true } });
+      await tx.user.update({ where: { id: partner.user!.id }, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, sessionsValidFrom: new Date() } });
       await tx.authToken.updateMany({ where: { userId: partner.user!.id, type: 'RESET', usedAt: null }, data: { usedAt: new Date() } });
       await writeAudit(req.user!.id, 'partner.password_reset', 'Partner', partner.id, { email: partner.user!.email }, tx);
     });

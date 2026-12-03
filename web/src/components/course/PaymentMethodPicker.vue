@@ -9,8 +9,8 @@ const model = defineModel<string | null>({ default: null });
 const hint: Record<string, string> = {
   card: 'Visa, Mastercard and others via Stripe',
   promptpay: 'Scan a QR code with a Thai banking app',
-  bank: 'Transfer and upload your slip to start right away',
-  usdt: 'Send USDT from your wallet, then upload your slip to start right away',
+  bank: 'Transfer and upload your slip. Opens after approval',
+  usdt: 'Send USDT from your wallet, then upload your slip. Opens after approval',
 };
 const items = computed(() => props.options.map((o) => ({ ...o, key: `${o.method}:${o.currency}` })));
 </script>

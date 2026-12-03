@@ -56,12 +56,13 @@ usersAdminRouter.get(
   h(async (req, res) => {
     const user = await prisma.user.findUnique({ where: { id: req.params.id }, select: publicUser });
     if (!user) throw new AppError('NOT_FOUND', 404);
-    const [courses, orders, partner] = await Promise.all([
+    const [courses, orders, partner, profile] = await Promise.all([
       myCourses(user.id),
       prisma.order.findMany({ where: { userId: user.id }, orderBy: { createdAt: 'desc' }, include: { course: { select: { title: true } } } }),
       prisma.partner.findUnique({ where: { userId: user.id }, select: { id: true, name: true } }),
+      prisma.learnerProfile.findUnique({ where: { userId: user.id } }),
     ]);
-    res.json({ user, courses, orders, partner });
+    res.json({ user, courses, orders, partner, profile });
   }),
 );
 

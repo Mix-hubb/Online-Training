@@ -1,5 +1,6 @@
 // Enrollment helpers + "My learning" status.
 import { isHidden } from '../courses/access.js';
+import { isPlayable, lessonLockSelect } from './lock.service.js';
 import type { Enrollment } from '@prisma/client';
 import { prisma, type Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
@@ -42,7 +43,7 @@ export async function myCourses(userId: string) {
     where: { userId, suspendedAt: null },
     orderBy: { enrolledAt: 'desc' },
     include: {
-      course: { select: { id: true, slug: true, title: true, thumbnailUrl: true, status: true, lessons: { select: { id: true, title: true } } } },
+      course: { select: { id: true, slug: true, title: true, thumbnailUrl: true, status: true, lessons: { select: { ...lessonLockSelect, title: true } }, instructors: { select: { user: { select: { id: true, name: true, avatarUrl: true } } } } } },
       progress: { select: { lessonId: true, cycle: true, completed: true, updatedAt: true } },
       attempts: { select: { cycle: true, status: true } },
       cert: { select: { id: true, number: true } },
@@ -51,7 +52,9 @@ export async function myCourses(userId: string) {
   return enrollments.map((e) => {
     const cur = e.progress.filter((p) => p.cycle === e.cycle);
     const done = cur.filter((p) => p.completed).length;
-    const total = e.course.lessons.length;
+    // Lessons without a playable video cannot be finished, so they do not count (see lock.service).
+    const doneIds = new Set(cur.filter((p) => p.completed).map((p) => p.lessonId));
+    const total = e.course.lessons.filter((l) => doneIds.has(l.id) || isPlayable(l)).length;
     let status: LearningStatus = 'IN_PROGRESS';
     if (e.status === 'COMPLETED') status = 'COMPLETED';
     else if (e.attempts.some((a) => a.cycle === e.cycle && a.status === 'PENDING_REVIEW')) status = 'WAITING_FOR_INSTRUCTOR';
@@ -62,12 +65,13 @@ export async function myCourses(userId: string) {
     return {
       enrollmentId: e.id,
       course: { id: e.course.id, slug: e.course.slug, title: e.course.title, thumbnailUrl: e.course.thumbnailUrl, status: e.course.status },
+      instructors: e.course.instructors.map((i) => i.user), // who a course question goes to
       status,
       cycle: e.cycle,
       completedLessons: done,
       totalLessons: total,
       percent: total ? Math.round((done / total) * 100) : 0,
-      lastLesson,
+      lastLesson: lastLesson && { id: lastLesson.id, title: lastLesson.title },
       lastActivity,
       certificate: e.cert,
     };

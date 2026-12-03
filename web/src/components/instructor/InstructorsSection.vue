@@ -3,6 +3,7 @@
 // A card per approved instructor; click one for their profile, public documents and courses.
 import { onMounted, ref, watch } from 'vue';
 import EmptyState from '@/components/common/EmptyState.vue';
+import RatingBadge from '@/components/review/RatingBadge.vue';
 import * as api from '@/api/instructors';
 import type { InstructorCard, Paged } from '@/types';
 import { initials, plural } from '@/utils/format';
@@ -76,6 +77,7 @@ watch(page, async () => {
               <div style="min-width: 0">
                 <div class="name">{{ i.name }}</div>
                 <div class="text-body-2 text-muted">{{ plural(i.courseCount, 'course') }}</div>
+                <RatingBadge :rating="i.rating" />
               </div>
             </div>
             <p class="headline">{{ i.headline }}</p>

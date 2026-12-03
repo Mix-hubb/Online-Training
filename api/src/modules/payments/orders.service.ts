@@ -1,5 +1,5 @@
 // Order logic shared by checkout routes.
-import type { Course, Order, User } from '@prisma/client';
+import type { Course, Order, PaymentSlip, Prisma, User } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
@@ -19,7 +19,18 @@ export async function loadPurchasable(courseId: string, userId: string): Promise
   return course;
 }
 
-export function orderView(o: Order & { course?: { title: string; slug: string; thumbnailUrl: string | null } | null }) {
+/** What the order views read besides the order itself: the course, and the newest slip for its review state. */
+export const orderInclude = {
+  course: { select: { title: true, slug: true, thumbnailUrl: true, category: { select: { name: true } } } },
+  slips: { orderBy: { createdAt: 'desc' }, take: 1, select: { status: true, reason: true, createdAt: true, reviewedAt: true } },
+} satisfies Prisma.OrderInclude;
+
+type OrderRow = Order & {
+  course?: { title: string; slug: string; thumbnailUrl: string | null; category?: { name: string } | null } | null;
+  slips?: Pick<PaymentSlip, 'status' | 'reason' | 'createdAt' | 'reviewedAt'>[];
+};
+
+export function orderView(o: OrderRow) {
   return {
     id: o.id,
     status: o.status,
@@ -34,7 +45,10 @@ export function orderView(o: Order & { course?: { title: string; slug: string; t
     expired: isExpired(o),
     payNetwork: o.payNetwork,
     payAddress: o.payAddress,
-    course: o.course ? { title: o.course.title, slug: o.course.slug, thumbnailUrl: o.course.thumbnailUrl } : undefined,
+    course: o.course
+      ? { title: o.course.title, slug: o.course.slug, thumbnailUrl: o.course.thumbnailUrl, category: o.course.category?.name ?? null }
+      : undefined,
+    slip: o.slips?.[0] ? { status: o.slips[0].status, reason: o.slips[0].reason, createdAt: o.slips[0].createdAt, reviewedAt: o.slips[0].reviewedAt } : null,
   };
 }
 

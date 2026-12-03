@@ -2,6 +2,8 @@
 // Final test settings + questions. Used by admins (course editor) and assigned instructors (base '/instructor').
 import { computed, ref, watch } from 'vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import DragGrip from '@/components/common/DragGrip.vue';
+import { useSortable } from '@/composables/useSortable';
 import QuestionEditor from './QuestionEditor.vue';
 import { quizApi, type QuestionInput, type QuizBase, type QuizSettings, type QuizView } from '@/api/admin/quiz';
 import type { AdminQuestion } from '@/api/admin/courses';
@@ -18,7 +20,27 @@ const del = ref<AdminQuestion | null>(null);
 const busy = ref(false);
 const err = ref('');
 const ok = ref(false);
-const qs = computed(() => props.course.quiz?.questions ?? []);
+// Questions in screen order. Drag a question by its grip (or arrow keys on the grip); saved on drop, one save at a time.
+const qs = ref<AdminQuestion[]>([...(props.course.quiz?.questions ?? [])]);
+let pending = 0;
+let chain: Promise<unknown> = Promise.resolve();
+const sort = useSortable(qs, (q) => q.id, (list) => {
+  const ids = list.map((q) => q.id);
+  err.value = '';
+  pending++;
+  chain = chain
+    .then(() => api.reorderQuestions(props.course.quiz!.id, ids))
+    .catch((e) => (err.value = errorMessage(e)))
+    .finally(() => {
+      if (--pending === 0) emit('changed');
+    });
+});
+watch(
+  () => props.course.quiz?.questions,
+  (v) => {
+    if (!sort.dragKey.value && !pending) qs.value = [...(v ?? [])];
+  },
+);
 const totalPts = computed(() => qs.value.reduce((a, q) => a + q.points, 0));
 watch(
   () => props.course.quiz,
@@ -62,14 +84,6 @@ async function remove() {
   del.value = null;
   emit('changed');
 }
-async function move(i: number, dir: -1 | 1) {
-  const qs = props.course.quiz!.questions.map((q) => q.id);
-  const j = i + dir;
-  if (j < 0 || j >= qs.length) return;
-  [qs[i], qs[j]] = [qs[j]!, qs[i]!];
-  await api.reorderQuestions(props.course.quiz!.id, qs);
-  emit('changed');
-}
 function openEditor(q: AdminQuestion | null) {
   editing.value = q;
   editorOpen.value = true;
@@ -95,12 +109,13 @@ function openEditor(q: AdminQuestion | null) {
           <v-btn color="primary" @click="openEditor(null)">+ Add question</v-btn>
         </div>
         <div v-if="!qs.length" class="panel pa-10 text-center text-body-2 text-muted">No questions. Without questions the course has no final test.</div>
-        <article v-for="(q, i) in qs" :key="q.id" class="panel pa-5 d-flex flex-column ga-3">
+        <TransitionGroup v-else tag="div" name="reorder" class="d-flex flex-column ga-3" data-sort-list>
+        <article v-for="(q, i) in qs" :key="q.id" class="panel pa-5 d-flex flex-column ga-3" :class="{ 'is-dragging': sort.dragKey.value === q.id }" :data-sort-row="i">
           <div class="d-flex flex-wrap align-center justify-space-between ga-2">
-            <span class="text-caption font-weight-bold text-muted">Question {{ i + 1 }} · {{ q.type === 'MCQ' ? 'Multiple choice' : 'Written answer' }} · {{ q.points }} {{ q.points === 1 ? 'point' : 'points' }}</span>
+            <span class="d-flex align-center ga-1 text-caption font-weight-bold text-muted q-head">
+              <DragGrip :name="`question ${i + 1}`" :sort-key="q.id" @pointerdown="sort.onPointerDown($event, q)" @keydown="sort.onKeyDown($event, q)" />
+              Question {{ i + 1 }} · {{ q.type === 'MCQ' ? 'Multiple choice' : 'Written answer' }} · {{ q.points }} {{ q.points === 1 ? 'point' : 'points' }}</span>
             <span class="d-flex align-center ga-1">
-              <button type="button" class="row-link move" :disabled="i === 0" :aria-label="`Move question ${i + 1} up`" @click="move(i, -1)">↑</button>
-              <button type="button" class="row-link move" :disabled="i === qs.length - 1" :aria-label="`Move question ${i + 1} down`" @click="move(i, 1)">↓</button>
               <button type="button" class="row-link" @click="openEditor(q)">Edit</button>
               <button type="button" class="row-link danger" @click="del = q">Remove</button>
             </span>
@@ -114,6 +129,7 @@ function openEditor(q: AdminQuestion | null) {
           </div>
           <div v-else class="callout">Needs manual grading by an instructor.</div>
         </article>
+        </TransitionGroup>
       </section>
     </div>
     <QuestionEditor v-model="editorOpen" :question="editing" :loading="busy" @save="saveQuestion" />
@@ -166,8 +182,7 @@ function openEditor(q: AdminQuestion | null) {
   opacity: 0.35;
   cursor: default;
 }
-.move {
-  min-width: var(--ot-control-h);
-  justify-content: center;
+.q-head {
+  margin-left: -10px;
 }
 </style>

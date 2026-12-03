@@ -3,7 +3,10 @@
 import { ref } from 'vue';
 import { useRoute } from 'vue-router';
 import AuthMessageCard from '@/components/auth/AuthMessageCard.vue';
+import NewPasswordFields from '@/components/auth/NewPasswordFields.vue';
 import * as authApi from '@/api/auth';
+import { errorMessage } from '@/api/client';
+import { passwordOk } from '@/utils/rules';
 
 const route = useRoute();
 const token = String(route.query.token ?? '');
@@ -14,14 +17,15 @@ const state = ref<'form' | 'done' | 'invalid'>(token ? 'form' : 'invalid');
 const err = ref('');
 async function submit() {
   err.value = '';
-  if (pw.value.length < 8) return void (err.value = 'Use at least 8 characters.');
+  if (!passwordOk(pw.value)) return void (err.value = 'The new password does not meet every rule yet.');
   if (pw.value !== pw2.value) return void (err.value = 'The passwords do not match.');
   busy.value = true;
   try {
     await authApi.resetPassword(token, pw.value);
     state.value = 'done';
-  } catch {
-    state.value = 'invalid';
+  } catch (e) {
+    err.value = errorMessage(e);
+    if (!err.value.toLowerCase().includes('password')) state.value = 'invalid';
   } finally {
     busy.value = false;
   }
@@ -39,10 +43,9 @@ async function submit() {
   </AuthMessageCard>
   <AuthMessageCard v-else title="Set a new password" icon="mdi-lock-reset">
     <v-alert v-if="err" type="error" variant="tonal" density="compact" class="mb-4">{{ err }}</v-alert>
-    <v-form @submit.prevent="submit">
-      <v-text-field v-model="pw" label="New password" type="password" autocomplete="new-password" hint="At least 8 characters" class="mb-2" />
-      <v-text-field v-model="pw2" label="Repeat new password" type="password" autocomplete="new-password" />
-      <v-btn type="submit" color="primary" block size="large" :loading="busy" class="mt-2">Save password</v-btn>
+    <v-form class="auth-form" @submit.prevent="submit">
+      <NewPasswordFields v-model="pw" v-model:repeat="pw2" label="New password" />
+      <v-btn type="submit" color="primary" block size="large" :loading="busy">Save password</v-btn>
     </v-form>
   </AuthMessageCard>
 </template>

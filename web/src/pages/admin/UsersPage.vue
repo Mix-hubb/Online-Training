@@ -1,12 +1,15 @@
 <script setup lang="ts">
 // Users: learners and admins only (instructors and partners have their own pages). Search/filter, detail drawer, ban/unban.
 import { onMounted, ref, watch } from 'vue';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import DetailsList from '@/components/common/DetailsList.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as api from '@/api/admin/users';
 import { errorMessage } from '@/api/client';
 import type { Paged } from '@/types';
+import { LEARNER } from '@/utils/details';
 import { date, learningStatusLabel, money } from '@/utils/format';
 
 const q = ref({ q: '', role: '', status: '', page: 1 });
@@ -53,18 +56,11 @@ const roleLabel: Record<string, string> = { USER: 'Learner', ADMIN: 'Admin' };
       <div class="grow2"><label for="u-q" class="sr-only">Search users</label><input id="u-q" v-model="q.q" type="search" class="ot-input" placeholder="Search name or email" /></div>
       <div class="grow1">
         <label for="u-r" class="sr-only">Role</label>
-        <select id="u-r" v-model="q.role" class="ot-select">
-          <option value="">All roles</option>
-          <option v-for="(label, v) in roleLabel" :key="v" :value="v">{{ label }}</option>
-        </select>
+        <OtSelect id="u-r" v-model="q.role" :items="[{ value: '', title: 'All roles' }, ...Object.entries(roleLabel).map(([v, label]) => ({ value: v, title: label }))]" />
       </div>
       <div class="grow1">
         <label for="u-s" class="sr-only">Status</label>
-        <select id="u-s" v-model="q.status" class="ot-select">
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="BANNED">Banned</option>
-        </select>
+        <OtSelect id="u-s" v-model="q.status" :items="[{ value: '', title: 'All statuses' }, { value: 'ACTIVE', title: 'Active' }, { value: 'BANNED', title: 'Banned' }]" />
       </div>
     </div>
     <div v-if="err && !drawer" class="callout danger" role="alert">{{ err }}</div>
@@ -125,6 +121,7 @@ const roleLabel: Record<string, string> = { USER: 'Learner', ADMIN: 'Admin' };
             <v-btn v-else size="small" variant="outlined" @click="act(() => api.unban(detail!.user.id))">Unban</v-btn>
           </template>
         </div>
+        <section v-if="detail.user.role === 'USER'" class="ditem"><DetailsList :sections="LEARNER" :data="detail.profile" /></section>
         <section class="d-flex flex-column ga-2">
           <h3 class="dsub">Courses</h3>
           <div v-if="!detail.courses.length" class="text-body-2 text-muted">None.</div>

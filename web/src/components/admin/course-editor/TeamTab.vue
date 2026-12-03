@@ -47,7 +47,7 @@ async function remove(id: string) {
 </script>
 
 <template>
-  <section class="panel pa-6 d-flex flex-column ga-4" style="max-width: 820px" aria-labelledby="team-h">
+  <section class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="team-h">
     <div>
       <h2 id="team-h" class="h3">Team</h2>
       <p class="ma-0 mt-1 text-body-2 text-muted">

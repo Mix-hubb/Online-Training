@@ -7,6 +7,7 @@
 //   GET    /admin/landing            (all sections, "bank" excluded)
 //   PUT    /admin/landing            { sections: [{ key, content, isVisible, order }] }
 //                                    section "instructors": { pinnedIds: string[] } (approved instructors only, max 24)
+//                                    section "footer": company texts + links [{ platform, label, url, visible }] (max 12)
 //   GET    /admin/instructor-options   approved, active instructors (pin on the landing page, course transfer)
 import { Router } from 'express';
 import { z } from 'zod';
@@ -14,16 +15,39 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
-import { body } from '../../lib/validate.js';
+import { body, httpUrl } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { MAX_PINNED_INSTRUCTORS } from '../landing/landing.service.js';
 import { SETTINGS_KEYS } from '../payments/usdt-wallet.js';
 
+const footerText = z.string().trim().max(300).optional();
+/** Platforms and the limit must match web/src/utils/contact.ts. */
+const footerContent = z
+  .object({
+    companyName: footerText,
+    address: footerText,
+    phone: footerText,
+    email: footerText,
+    website: footerText,
+    links: z
+      .array(
+        z.object({
+          platform: z.enum(['facebook', 'line', 'instagram', 'youtube', 'tiktok', 'x', 'linkedin', 'whatsapp', 'telegram', 'other']),
+          label: z.string().trim().max(60).default(''),
+          url: httpUrl.pipe(z.string().max(500)),
+          visible: z.boolean().default(true),
+        }),
+      )
+      .max(12, 'Add up to 12 contact links')
+      .optional(),
+  })
+  .passthrough();
+
 export const landingAdminRouter = Router();
 
 const banner = z.object({
-  imageUrl: z.string().url(),
-  linkUrl: z.string().max(500).nullable().optional(),
+  imageUrl: httpUrl,
+  linkUrl: z.string().max(500).regex(/^(https?:|[/]|#|$)/i, 'Use a link that starts with https:// or /').nullable().optional(),
   altText: z.string().max(200).nullable().optional(),
   isActive: z.boolean().default(true),
 });
@@ -121,6 +145,8 @@ landingAdminRouter.put(
       if (found !== unique.length) throw new AppError('VALIDATION_FAILED', 400, 'Only approved instructors can be pinned');
       pin.content = { pinnedIds: unique };
     }
+    const footer = sections.find((s) => s.key === 'footer');
+    if (footer) footer.content = footerContent.parse(footer.content);
     await prisma.$transaction(
       sections.map((s) =>
         prisma.landingSection.upsert({

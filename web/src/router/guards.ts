@@ -20,6 +20,7 @@ export function installGuards(router: Router) {
     if (user?.mustChangePassword && to.name !== 'change-password') return { name: 'change-password' };
     if (to.meta.admin && user?.role !== 'ADMIN') return { name: 'forbidden' };
     if (to.meta.instructor && !['INSTRUCTOR', 'ADMIN'].includes(user?.role ?? '')) return { name: 'forbidden' };
+    if (to.meta.noAdmin && user?.role === 'ADMIN') return { name: 'forbidden' };
     // Instructor sign-up (2026-11-27): the tools open once an admin approves the application.
     if (to.meta.instructor && !to.meta.anyStatus && user?.role === 'INSTRUCTOR' && user.instructorStatus && user.instructorStatus !== 'APPROVED') {
       return { name: 'instructor-profile' };

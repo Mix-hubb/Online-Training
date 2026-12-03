@@ -32,6 +32,10 @@ defineProps<{ rows: GradingRow[]; base: string; selectedId?: string | null }>();
   max-width: 360px;
   overflow: hidden;
 }
+/* Nothing beside it: take the whole row. */
+.queue:only-child {
+  max-width: none;
+}
 .qhead {
   padding: 14px 18px;
   border-bottom: 1px solid var(--ot-border);

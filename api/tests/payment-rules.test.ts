@@ -45,7 +45,9 @@ describe('payments', () => {
     await as(u.id).post(`/orders/${o.id}/slip`).send(slip);
     const card = await as(u.id).post(`/courses/${c.id}/checkout`).send({ method: 'card', currency: 'usd' });
     expect(card.status).toBe(409);
-    expect(card.body.error.code).toBe('ALREADY_ENROLLED');
+    expect(card.body.error.code).toBe('VALIDATION_FAILED');
+    // The transfer itself can be opened again to see its status.
+    expect((await as(u.id).post(`/courses/${c.id}/checkout/bank-transfer`)).body.order.id).toBe(o.id);
   });
 
   it('a second payment is recorded without shares and reported to the admins; open transfers close', async () => {

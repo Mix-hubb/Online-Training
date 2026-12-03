@@ -3,6 +3,7 @@
 // Instructor shares are paid first; co-investors (Partners page) get their percent of what is left.
 // A new percent applies only to orders paid after the change.
 import { computed, onMounted, ref } from 'vue';
+import OtSelect from '@/components/common/OtSelect.vue';
 import * as ins from '@/api/admin/instructors';
 import * as users from '@/api/admin/users';
 import type { AdminCourse } from '@/api/admin/courses';
@@ -74,7 +75,7 @@ async function remove(id: string) {
 </script>
 
 <template>
-  <section class="panel pa-6 d-flex flex-column ga-4" style="max-width: 820px" aria-labelledby="ins-h">
+  <section class="panel pa-6 d-flex flex-column ga-4" aria-labelledby="ins-h">
     <div>
       <h2 id="ins-h" class="h3">Instructors</h2>
       <p class="ma-0 mt-1 text-body-2 text-muted">Up to 2 per course. They can see learners, grade and answer questions. To let an instructor edit everything, use Transfer to instructor at the top. To add a new instructor, open <router-link to="/admin/instructors">Instructors</router-link>.</p>
@@ -118,10 +119,7 @@ async function remove(id: string) {
 
     <form v-if="rows.length < 2" class="d-flex flex-wrap ga-2 align-center" @submit.prevent="add">
       <label for="ins-pick" class="sr-only">Instructor to assign</label>
-      <select id="ins-pick" v-model="pick" class="ot-select" style="flex: 1 1 280px">
-        <option :value="null">Choose an instructor…</option>
-        <option v-for="u in free" :key="u.id" :value="u.id">{{ u.name }} ({{ u.email }})</option>
-      </select>
+      <OtSelect id="ins-pick" v-model="pick" style="flex: 1 1 280px" :items="[{ value: null, title: 'Choose an instructor…' }, ...free.map((u) => ({ value: u.id, title: `${u.name} (${u.email})` }))]" />
       <span class="pct">
         <input id="ins-share" v-model="pickShare" class="ot-input" inputmode="decimal" aria-label="Share of this course for the new instructor, percent" />
         <span aria-hidden="true">%</span>

@@ -7,8 +7,8 @@ import type { NextFunction, Request, Response } from 'express';
 
 export const NO_STORE = 'private, no-store';
 
-/** Browser keeps it 1 min; the CDN 5 min, then serves the old copy for up to 10 min while it fetches a new one. */
-export const PUBLIC_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=600';
+/** The CDN keeps it 30 s, so an admin edit shows up quickly; browsers ask again every time. No stale copies. */
+export const PUBLIC_CACHE = 'public, max-age=0, s-maxage=30';
 
 /** Default for every response. /files/public (local disk, development) sets its own header. */
 export function noStoreByDefault(req: Request, res: Response, next: NextFunction) {

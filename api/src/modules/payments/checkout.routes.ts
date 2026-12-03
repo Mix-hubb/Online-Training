@@ -10,7 +10,7 @@ import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { body } from '../../lib/validate.js';
 import { requireAuth, requireLearner } from '../../middleware/auth.js';
-import { orderView, startCheckout } from './orders.service.js';
+import { orderInclude, orderView, startCheckout } from './orders.service.js';
 
 export const checkoutRouter = Router();
 const auth = [requireAuth, requireLearner];
@@ -33,9 +33,13 @@ checkoutRouter.get(
     const rows = await prisma.order.findMany({
       where: { userId: req.user!.id, OR: [{ status: 'PAID' }, { slips: { some: {} } }] },
       orderBy: { createdAt: 'desc' },
-      include: { course: { select: { title: true, slug: true, thumbnailUrl: true } } },
+      include: orderInclude,
     });
-    res.json(rows.map(orderView));
+    // Whether the course is open now: a paid course can be closed by an admin.
+    const open = new Set(
+      (await prisma.enrollment.findMany({ where: { userId: req.user!.id, suspendedAt: null }, select: { courseId: true } })).map((e) => e.courseId),
+    );
+    res.json(rows.map((o) => ({ ...orderView(o), courseOpen: open.has(o.courseId) })));
   }),
 );
 
@@ -45,7 +49,7 @@ checkoutRouter.get(
   h(async (req, res) => {
     const o = await prisma.order.findUnique({
       where: { stripeSessionId: req.params.sessionId },
-      include: { course: { select: { title: true, slug: true, thumbnailUrl: true } } },
+      include: orderInclude,
     });
     if (!o || o.userId !== req.user!.id) throw new AppError('NOT_FOUND', 404);
     res.json(orderView(o));
@@ -56,7 +60,7 @@ checkoutRouter.get(
   '/orders/:id',
   ...auth,
   h(async (req, res) => {
-    const o = await prisma.order.findUnique({ where: { id: req.params.id }, include: { course: { select: { title: true, slug: true, thumbnailUrl: true } } } });
+    const o = await prisma.order.findUnique({ where: { id: req.params.id }, include: orderInclude });
     if (!o || o.userId !== req.user!.id) throw new AppError('NOT_FOUND', 404);
     res.json(orderView(o));
   }),

@@ -11,7 +11,8 @@ export interface QuestionInput {
   type: 'MCQ' | 'ESSAY';
   text: string;
   points: number;
-  options: { text: string; isCorrect: boolean }[];
+  /** id: an option that already exists (keeps learners' saved answers linked). */
+  options: { id?: string; text: string; isCorrect: boolean }[];
 }
 export type QuizView = (QuizSettings & { id: string; questions: AdminQuestion[] }) | null;
 export type QuizBase = '/admin' | '/instructor';

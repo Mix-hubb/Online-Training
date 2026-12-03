@@ -10,6 +10,7 @@ const auth = useAuthStore();
 const items = computed(() => [
   { to: '/partner/revenue-sharing', title: 'Revenue sharing' },
   { to: '/partner/payouts', title: 'Payouts' },
+  ...(auth.user?.role === 'PARTNER' ? [{ to: '/partner/company', title: 'Company details' }] : []),
   ...(auth.user?.role === 'INSTRUCTOR' ? [{ to: '/instructor', title: 'Instructor area' }] : []),
   { to: '/account/change-password', title: 'Change password' },
 ]);

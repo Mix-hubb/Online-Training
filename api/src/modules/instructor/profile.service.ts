@@ -51,7 +51,7 @@ export async function storeDocuments(userId: string, docs: DocumentInput[]) {
   return rows;
 }
 
-/** ttlSec: public profiles pass a longer life, because a CDN may keep that page up to 15 min. */
+/** ttlSec: public profiles pass a longer life, because a CDN may keep that page a little longer. */
 export async function docView(d: InstructorDocument, ttlSec = DOC_URL_TTL) {
   return {
     id: d.id,

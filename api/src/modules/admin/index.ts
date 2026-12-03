@@ -13,7 +13,6 @@ import { dashboardRouter } from './dashboard.routes.js';
 import { coursesAdminRouter } from './courses.routes.js';
 import { lessonsAdminRouter } from './lessons.routes.js';
 import { quizAdminRouter } from './quiz.routes.js';
-import { gradingAdminRouter } from './grading.routes.js';
 import { landingAdminRouter } from './landing.routes.js';
 import { taxonomyAdminRouter } from './taxonomy.routes.js';
 import { usersAdminRouter } from './users.routes.js';
@@ -50,7 +49,6 @@ adminRouter.use(
   coursesAdminRouter,
   lessonsAdminRouter,
   quizAdminRouter,
-  gradingAdminRouter,
   landingAdminRouter,
   taxonomyAdminRouter,
   usersAdminRouter,

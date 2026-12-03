@@ -7,7 +7,7 @@ Never use these on a real deployment. Change or remove them before going live.
 
 | Role | Email | Name | Opens at | What to test |
 | --- | --- | --- | --- | --- |
-| Admin | admin@example.com | Admin | `/admin` | Courses, lessons, final test, bank slips, grading, partners, revenue, landing page, users, settings |
+| Admin | admin@example.com | Admin | `/admin` | Courses, lessons, final test, course approval, bank slips, partners, revenue, landing page, users, settings |
 | Learner (has courses) | learner@example.com | Somchai Learner | `/` | Enrolled in both published courses: learning, quiz, results, certificate, orders, messages |
 | Learner (new) | new.learner@example.com | New Learner | `/` | No enrolments: start a free course, buy a paid course, bank transfer slip |
 | Instructor | instructor@example.com | Dr. Napat Instructor | `/instructor` | Assigned to Underground Surveying: learners, grading written answers, messages, earnings |

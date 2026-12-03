@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
+import OtDate from '@/components/common/OtDate.vue';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import * as api from '@/api/admin/audit';
 import type { Paged } from '@/types';
@@ -20,12 +22,10 @@ watch(q, load, { deep: true });
     <div class="filters">
       <div class="grow1">
         <label for="a-t" class="sr-only">Type</label>
-        <select id="a-t" v-model="q.entity" class="ot-select">
-          <option v-for="v in entities" :key="v" :value="v">{{ v || 'All types' }}</option>
-        </select>
+        <OtSelect id="a-t" v-model="q.entity" :items="[...entities.map((v) => ({ value: v, title: v || 'All types' }))]" />
       </div>
-      <div class="grow1"><label for="a-f" class="sr-only">From</label><input id="a-f" v-model="q.from" type="date" class="ot-input" aria-label="From date" /></div>
-      <div class="grow1"><label for="a-to" class="sr-only">To</label><input id="a-to" v-model="q.to" type="date" class="ot-input" aria-label="To date" /></div>
+      <div class="grow1"><label for="a-f" class="sr-only">From</label><OtDate id="a-f" v-model="q.from" label="From date" clearable /></div>
+      <div class="grow1"><label for="a-to" class="sr-only">To</label><OtDate id="a-to" v-model="q.to" label="To date" clearable /></div>
     </div>
     <v-skeleton-loader v-if="!data" type="table" color="surface" />
     <div v-else class="table-scroll">

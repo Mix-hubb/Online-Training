@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Reviews on the course page (spec 17): rating summary, the learner's own review (write / edit / delete once
 // the course is completed) and the list of visible reviews, newest first.
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref } from 'vue';
+import RatingOverview from './RatingOverview.vue';
+import ReviewItems from './ReviewItems.vue';
 import StarRating from './StarRating.vue';
 import StarInput from './StarInput.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import * as reviewsApi from '@/api/reviews';
 import { ApiError, errorMessage } from '@/api/client';
-import { date, initials, plural } from '@/utils/format';
+import { plural } from '@/utils/format';
 
 const props = defineProps<{ slug: string; courseId: string; signedIn: boolean; enrollmentStatus: 'IN_PROGRESS' | 'COMPLETED' | null; preview?: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -24,14 +26,6 @@ const askDelete = ref(false);
 const saved = ref('');
 
 const MAX = 2000;
-const bars = computed(() => {
-  const s = data.value?.summary;
-  return [5, 4, 3, 2, 1].map((n) => {
-    const c = s?.distribution[String(n) as '1'] ?? 0;
-    return { n, c, pct: s?.count ? Math.round((c / s.count) * 100) : 0 };
-  });
-});
-
 async function loadList(fresh = false) {
   try {
     data.value = await reviewsApi.list(props.slug, 1, 5, fresh);
@@ -123,21 +117,7 @@ async function removeMine() {
 
     <v-skeleton-loader v-if="!data" type="paragraph" color="surface" />
     <template v-else>
-      <div v-if="data.summary.count" class="summary">
-        <div class="avg">
-          <span class="avg-num">{{ data.summary.average?.toFixed(1) }}</span>
-          <StarRating :value="data.summary.average" :size="20" />
-          <span class="text-caption text-muted">Course rating</span>
-        </div>
-        <ul class="dist" aria-label="Rating breakdown">
-          <li v-for="b in bars" :key="b.n">
-            <span class="dist-label">{{ b.n }} <v-icon icon="mdi-star" size="12" aria-hidden="true" /></span>
-            <span class="dist-bar" aria-hidden="true"><span :style="{ width: `${b.pct}%` }" /></span>
-            <span class="dist-count text-muted">{{ b.c }}</span>
-            <span class="sr-only">{{ plural(b.n, 'star') }}: {{ plural(b.c, 'review') }}</span>
-          </li>
-        </ul>
-      </div>
+      <RatingOverview v-if="data.summary.count" :summary="data.summary" label="Course rating" />
 
       <!-- The learner's own review -->
       <div v-if="mine?.canReview" class="mine">
@@ -172,19 +152,7 @@ async function removeMine() {
       </div>
       <p v-else-if="enrollmentStatus === 'IN_PROGRESS'" class="text-body-2 text-muted mb-0">Finish the course to leave a review.</p>
 
-      <ul v-if="data.items.length" class="list">
-        <li v-for="r in data.items" :key="r.id" class="item">
-          <span class="avatar" aria-hidden="true">{{ initials(r.author) }}</span>
-          <div class="d-flex flex-column ga-1" style="min-width: 0">
-            <div class="d-flex flex-wrap align-center ga-2">
-              <span class="font-weight-medium">{{ r.author }}</span>
-              <StarRating :value="r.rating" :size="14" />
-              <span class="text-caption text-muted">{{ date(r.createdAt) }}{{ r.edited ? ' · edited' : '' }}</span>
-            </div>
-            <p class="body mb-0">{{ r.body }}</p>
-          </div>
-        </li>
-      </ul>
+      <ReviewItems v-if="data.items.length" :items="data.items" />
       <p v-else-if="!mine?.canReview" class="text-body-2 text-muted mb-0">No reviews yet. Learners can review the course after they finish it.</p>
       <div v-if="data.page < data.pages">
         <v-btn variant="outlined" :loading="more" @click="loadMore">Show more reviews</v-btn>
@@ -208,65 +176,6 @@ h2 {
   font-size: 20px;
   font-weight: 600;
 }
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px 40px;
-}
-.avg {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-.avg-num {
-  font-family: var(--ot-font-display);
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-.dist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  flex: 1 1 260px;
-  max-width: 420px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.dist li {
-  display: grid;
-  grid-template-columns: 34px 1fr 32px;
-  align-items: center;
-  gap: 10px;
-  font-size: var(--ot-fs-sm);
-}
-.dist-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  color: var(--ot-text-2);
-}
-.dist-label .v-icon {
-  color: var(--ot-star);
-}
-.dist-bar {
-  height: 8px;
-  border-radius: var(--ot-radius-pill);
-  background: var(--ot-border);
-  overflow: hidden;
-}
-.dist-bar > span {
-  display: block;
-  height: 100%;
-  background: var(--ot-star);
-}
-.dist-count {
-  text-align: right;
-}
 .mine {
   border: 1px solid var(--ot-border);
   border-radius: var(--ot-radius-card);
@@ -282,36 +191,6 @@ h2 {
   padding: 10px 14px;
   line-height: 1.55;
   resize: vertical;
-}
-.list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-}
-.item {
-  display: flex;
-  gap: 14px;
-  padding: 16px 0;
-  border-top: 1px solid var(--ot-border);
-}
-.item:first-child {
-  border-top: 0;
-  padding-top: 4px;
-}
-.avatar {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 20px;
-  background: var(--ot-thumb);
-  color: var(--ot-accent-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
 }
 .body {
   font-size: var(--ot-fs-sm);

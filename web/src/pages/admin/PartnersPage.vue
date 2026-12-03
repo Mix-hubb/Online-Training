@@ -5,11 +5,17 @@
 // A new percentage applies only to orders paid after the change.
 // Temporary passwords are shown once, here, and never stored in plain text.
 import { computed, onMounted, ref } from 'vue';
+import DetailsForm from '@/components/common/DetailsForm.vue';
+import DetailsList from '@/components/common/DetailsList.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import DragGrip from '@/components/common/DragGrip.vue';
+import { useSortable } from '@/composables/useSortable';
 import * as api from '@/api/admin/partners';
+import * as detailsApi from '@/api/details';
 import { errorMessage, fileToBase64 } from '@/api/client';
+import { COMPANY, COMPANY_ADMIN, type Details } from '@/utils/details';
 import { money, percentBp } from '@/utils/format';
 
 const rows = ref<api.PartnerRow[]>([]);
@@ -17,6 +23,9 @@ const edit = ref<(api.PartnerInput & { id?: string; sharePercent: string }) | nu
 const acct = ref<{ id: string; email: string } | null>(null);
 const temp = ref<{ email: string; temporaryPassword: string } | null>(null);
 const del = ref<api.PartnerRow | null>(null);
+// Company details: registration, tax, contacts, contract.
+const company = ref<{ p: api.PartnerRow; data: Details | null } | null>(null);
+const openCompany = (p: api.PartnerRow) => run(async () => (company.value = { p, data: await detailsApi.partnerCompany(p.id) }));
 const busy = ref(false);
 const err = ref('');
 async function load() {
@@ -75,13 +84,8 @@ async function logo(p: api.PartnerRow, ev: Event) {
   if (!f) return;
   await run(async () => api.uploadLogo(p.id, { name: f.name, dataBase64: await fileToBase64(f) }));
 }
-async function move(i: number, d: -1 | 1) {
-  const ids = rows.value.map((r) => r.id);
-  const j = i + d;
-  if (j < 0 || j >= ids.length) return;
-  [ids[i], ids[j]] = [ids[j]!, ids[i]!];
-  await run(() => api.logoOrder(ids));
-}
+// Logo order: drag a row by its grip, or arrow keys on the grip. Saved on drop.
+const sort = useSortable(rows, (p) => p.id, (list) => void run(() => api.logoOrder(list.map((p) => p.id))));
 async function createAccount() {
   const a = acct.value!;
   await run(async () => {
@@ -124,13 +128,12 @@ async function copy() {
             <th scope="col" class="text-right">Actions</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-for="(p, i) in rows" :key="p.id">
+        <TransitionGroup tag="tbody" name="reorder" data-sort-list>
+          <tr v-for="(p, i) in rows" :key="p.id" :class="{ 'is-dragging': sort.dragKey.value === p.id }" :data-sort-row="i">
             <td class="text-no-wrap">
               <span class="d-inline-flex align-center ga-1">
+                <DragGrip :name="p.name" :sort-key="p.id" @pointerdown="sort.onPointerDown($event, p)" @keydown="sort.onKeyDown($event, p)" />
                 {{ i + 1 }}
-                <v-btn icon="mdi-chevron-up" size="x-small" variant="text" :disabled="i === 0" :aria-label="`Move ${p.name} up`" @click="move(i, -1)" />
-                <v-btn icon="mdi-chevron-down" size="x-small" variant="text" :disabled="i === rows.length - 1" :aria-label="`Move ${p.name} down`" @click="move(i, 1)" />
               </span>
             </td>
             <td>
@@ -163,11 +166,12 @@ async function copy() {
             <td class="text-right text-no-wrap">
               <button v-if="!p.user" type="button" class="row-btn" @click="acct = { id: p.id, email: '' }">Create login</button>
               <button v-else type="button" class="row-btn" @click="reset(p)">Reset password</button>
+              <button type="button" class="row-link" @click="openCompany(p)">Company</button>
               <button type="button" class="row-link" @click="openEdit(p)">Edit</button>
               <button type="button" class="row-link danger" @click="del = p">Delete</button>
             </td>
           </tr>
-        </tbody>
+        </TransitionGroup>
       </table>
     </div>
 
@@ -191,6 +195,16 @@ async function copy() {
           <v-switch v-model="edit.showLogo" label="Show logo on the home page" color="primary" hide-details />
         </v-card-text>
         <v-card-actions><v-spacer /><v-btn variant="text" @click="edit = null">Cancel</v-btn><v-btn color="primary" variant="flat" :loading="busy" :disabled="!!formError || !edit.name?.trim()" @click="save">Save</v-btn></v-card-actions>
+      </v-card>
+    </v-dialog>
+    <v-dialog :model-value="!!company" max-width="820" scrollable @update:model-value="company = null">
+      <v-card v-if="company" color="surface">
+        <v-card-title class="pt-5 px-6">{{ company.p.name }}: company details</v-card-title>
+        <v-card-text class="px-6 pb-5 d-flex flex-column ga-4">
+          <p class="text-body-2 text-muted ma-0">The partner fills in and changes these details in their own account (Company details). You can only read them.</p>
+          <DetailsList :sections="COMPANY" :data="company.data" />
+          <DetailsForm cards :sections="[COMPANY_ADMIN]" :initial="company.data" :save="(d) => detailsApi.savePartnerContract(company!.p.id, d)" @saved="company = null" @cancel="company = null" />
+        </v-card-text>
       </v-card>
     </v-dialog>
     <v-dialog :model-value="!!acct" max-width="480" @update:model-value="acct = null">

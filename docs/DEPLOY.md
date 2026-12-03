@@ -182,7 +182,7 @@ it exists): upload them again to move them. After that the Volume is no longer n
 ## 8. CDN for public pages (Bunny pull zone, no own domain needed)
 
 Public answers (landing, course list, course page, categories, tags, reviews, instructor profiles,
-certificate check) send `Cache-Control: public, s-maxage=300`; everything else sends `private, no-store`.
+certificate check) send `Cache-Control: public, max-age=0, s-maxage=30`; everything else sends `private, no-store`.
 The web reads only those public GETs through a Bunny pull zone, without cookies, so visitors in every
 country get them from a nearby Bunny server. Login, lessons, chat, payments, uploads, admin and webhooks
 still go straight to the api.
@@ -200,7 +200,7 @@ still go straight to the api.
 5. Later, with the company domain: add a hostname such as `cdn-api.<your-domain>` to the pull zone and use it
    in `VITE_PUBLIC_API_URL`.
 
-Changes made in the admin (course text, banners, categories) reach visitors within about 5 minutes.
+Changes made in the admin (course text, banners, categories) reach visitors within about 30 seconds.
 `TRUST_PROXY_HOPS` stays `1`: login and sign-up never pass through the pull zone.
 
 ## Check after each deploy

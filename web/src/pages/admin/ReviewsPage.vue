@@ -4,6 +4,7 @@
 // Stats on top (average, star breakdown, per course) follow the course filter.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
@@ -120,25 +121,15 @@ async function confirmDelete() {
       </div>
       <div class="grow2">
         <label for="r-c" class="sr-only">Course</label>
-        <select id="r-c" v-model="q.courseId" class="ot-select">
-          <option value="">All courses</option>
-          <option v-for="c in courses" :key="c.id" :value="c.id">{{ c.title }}</option>
-        </select>
+        <OtSelect id="r-c" v-model="q.courseId" :items="[{ value: '', title: 'All courses' }, ...courses.map((c) => ({ value: c.id, title: c.title }))]" />
       </div>
       <div class="grow1">
         <label for="r-s" class="sr-only">Status</label>
-        <select id="r-s" v-model="q.status" class="ot-select">
-          <option value="">Any status</option>
-          <option value="VISIBLE">Visible</option>
-          <option value="HIDDEN">Hidden</option>
-        </select>
+        <OtSelect id="r-s" v-model="q.status" :items="[{ value: '', title: 'Any status' }, { value: 'VISIBLE', title: 'Visible' }, { value: 'HIDDEN', title: 'Hidden' }]" />
       </div>
       <div class="grow1">
         <label for="r-r" class="sr-only">Stars</label>
-        <select id="r-r" v-model="q.rating" class="ot-select">
-          <option value="">Any stars</option>
-          <option v-for="n in [5, 4, 3, 2, 1]" :key="n" :value="String(n)">{{ n }} {{ n === 1 ? 'star' : 'stars' }}</option>
-        </select>
+        <OtSelect id="r-r" v-model="q.rating" :items="[{ value: '', title: 'Any stars' }, ...[5, 4, 3, 2, 1].map((n) => ({ value: String(n), title: `${n} ${n === 1 ? 'star' : 'stars'}` }))]" />
       </div>
     </div>
 

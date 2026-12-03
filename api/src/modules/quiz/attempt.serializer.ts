@@ -4,7 +4,7 @@ import type { Prisma } from '@prisma/client';
 
 export const attemptInclude = {
   answers: true,
-  quiz: { include: { questions: { orderBy: { order: 'asc' }, include: { options: true } } } },
+  quiz: { include: { questions: { orderBy: { order: 'asc' }, include: { options: { orderBy: { id: 'asc' } } } } } },
 } satisfies Prisma.QuizAttemptInclude;
 
 export type FullAttempt = Prisma.QuizAttemptGetPayload<{ include: typeof attemptInclude }>;

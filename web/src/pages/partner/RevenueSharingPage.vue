@@ -2,6 +2,7 @@
 // Partner portal: own totals, courses and share %, ledger with filters, CSV export (spec 15.9).
 // The period (a month, or specific days) and the other filters scope the totals, the chart and the entries.
 import { computed, onMounted, ref, watch } from 'vue';
+import OtSelect from '@/components/common/OtSelect.vue';
 import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import RevenueTable from '@/components/revenue/RevenueTable.vue';
 import RevenueTotalsCards from '@/components/revenue/RevenueTotalsCards.vue';
@@ -46,15 +47,15 @@ watch(q, load);
       <div class="filters">
         <div class="grow2">
           <label for="p-c" class="sr-only">Course</label>
-          <select id="p-c" v-model="f.course" class="ot-select"><option value="">All courses</option><option v-for="c in sum?.courses ?? []" :key="c.id" :value="c.id">{{ c.title }}</option></select>
+          <OtSelect id="p-c" v-model="f.course" :items="[{ value: '', title: 'All courses' }, ...(sum?.courses ?? []).map((c) => ({ value: c.id, title: c.title }))]" />
         </div>
         <div class="grow1">
           <label for="p-cur" class="sr-only">Currency</label>
-          <select id="p-cur" v-model="f.currency" class="ot-select"><option value="">All currencies</option><option value="usd">USD</option><option value="thb">THB</option></select>
+          <OtSelect id="p-cur" v-model="f.currency" :items="[{ value: '', title: 'All currencies' }, { value: 'usd', title: 'USD' }, { value: 'thb', title: 'THB' }]" />
         </div>
         <div class="grow1">
           <label for="p-s" class="sr-only">Status</label>
-          <select id="p-s" v-model="f.status" class="ot-select"><option value="">All statuses</option><option value="UNPAID">Unpaid</option><option value="PAID">Paid out</option></select>
+          <OtSelect id="p-s" v-model="f.status" :items="[{ value: '', title: 'All statuses' }, { value: 'UNPAID', title: 'Unpaid' }, { value: 'PAID', title: 'Paid out' }]" />
         </div>
       </div>
       <div class="text-body-2 text-muted">Showing {{ periodLabel(period) }}</div>

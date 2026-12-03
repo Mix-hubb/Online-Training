@@ -369,7 +369,7 @@ instructorsAdminRouter.post(
     if (!u || u.role !== 'INSTRUCTOR') throw new AppError('NOT_FOUND', 404);
     const password = tempPassword();
     await prisma.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true } });
+      await tx.user.update({ where: { id: u.id }, data: { passwordHash: await bcrypt.hash(password, 10), mustChangePassword: true, sessionsValidFrom: new Date() } });
       await tx.authToken.updateMany({ where: { userId: u.id, type: 'RESET', usedAt: null }, data: { usedAt: new Date() } });
       await writeAudit(req.user!.id, 'instructor.password_reset', 'User', u.id, { email: u.email }, tx);
     });

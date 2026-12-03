@@ -1,17 +1,16 @@
 <script setup lang="ts">
 // Player (spec 6.3): HLS video + quality menu, lesson sidebar with locks, progress every 10 s,
-// next lesson unlocks at 90 % watched. Admin/instructor open it in preview mode (no progress saved).
+// the next lesson unlocks once this one was really watched (90 %, counted behind the scenes; no skipping ahead). Admin/instructor open it in preview mode (no progress saved).
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LessonSidebar from '@/components/learn/LessonSidebar.vue';
-import QualityMenu from '@/components/learn/QualityMenu.vue';
+import VideoFrame from '@/components/learn/VideoFrame.vue';
 import * as learningApi from '@/api/learning';
 import { ApiError } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useHls } from '@/composables/useHls';
 import { useProgressReporter } from '@/composables/useProgressReporter';
 import type { LearnData, LearnLesson } from '@/types';
-import { duration } from '@/utils/format';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,22 +20,19 @@ const data = ref<LearnData | null>(null);
 const currentId = ref<string | null>(null);
 const video = ref<HTMLVideoElement | null>(null);
 const videoMsg = ref<string | null>(null);
-const unlockedToast = ref('');
+const toast = ref('');
 const { load: loadHls, destroy: stopHls, levels, current, setQuality, error: hlsError } = useHls(video);
 
 const lesson = computed<LearnLesson | null>(() => data.value?.lessons.find((l) => l.id === currentId.value) ?? null);
+// Only web links: a "javascript:" link saved before the api refused them must not run here.
+const attachments = computed(() => (lesson.value?.attachmentUrls ?? []).filter((u) => /^https?:/i.test(u)));
 const index = computed(() => (data.value && lesson.value ? data.value.lessons.indexOf(lesson.value) : -1));
 const next = computed(() => (data.value && index.value >= 0 ? data.value.lessons[index.value + 1] ?? null : null));
 const prev = computed(() => (data.value && index.value > 0 ? data.value.lessons[index.value - 1] : null));
 const done = computed(() => data.value?.lessons.filter((l) => l.completed).length ?? 0);
-const watchedPct = computed(() => {
-  const l = lesson.value;
-  if (!l || !l.durationSec) return 0;
-  return l.completed ? 100 : Math.min(100, Math.round((l.watchedSec / l.durationSec) * 100));
-});
 const percent = computed(() => (data.value?.lessons.length ? Math.round((done.value / data.value.lessons.length) * 100) : 0));
 
-const reporter = useProgressReporter(video, async (r, id) => {
+async function onProgress(r: { watchedSec: number; completed: boolean }, id: string) {
   const l = data.value?.lessons.find((x) => x.id === id); // the reply may arrive after the learner changed lesson
   if (!l) return;
   const wasDone = l.completed;
@@ -45,9 +41,10 @@ const reporter = useProgressReporter(video, async (r, id) => {
   if (!wasDone && r.completed) {
     await refresh();
     if (id !== currentId.value) return;
-    unlockedToast.value = next.value ? `Lesson complete. "${next.value.title}" is now open.` : data.value?.quiz?.unlocked ? 'All lessons complete. The final test is open.' : 'Lesson complete.';
+    toast.value = next.value ? `Lesson complete. "${next.value.title}" is now open.` : data.value?.quiz?.unlocked ? 'All lessons complete. The final test is open.' : 'Lesson complete.';
   }
-});
+}
+const reporter = useProgressReporter(video, onProgress, () => (toast.value = 'You can skip ahead only to parts you have already watched.'));
 
 async function refresh() {
   data.value = await learningApi.learn(slug);
@@ -57,13 +54,13 @@ async function refresh() {
 async function open(id: string, autoplay = false) {
   const l = data.value?.lessons.find((x) => x.id === id);
   if (!l || !l.unlocked) return;
+  reporter.stop();
   currentId.value = id;
   void router.replace({ query: { lesson: id } });
   videoMsg.value = null;
   if (l.videoStatus !== 'READY') {
-    // The player is hidden now: save the last lesson's progress and stop it, or its sound would keep playing.
+    // The player is hidden now: stop it, or its sound would keep playing.
     video.value?.pause();
-    void reporter.flush();
     stopHls();
     videoMsg.value = l.videoStatus === 'FAILED' ? 'This video could not be processed. Please contact support.' : 'This video is still processing. Please check back soon.';
     return;
@@ -73,7 +70,7 @@ async function open(id: string, autoplay = false) {
     if (currentId.value !== id) return;
     await nextTick();
     void loadHls(p.url, p.resumeAt, p.qualities, autoplay);
-    if (!data.value?.preview && !data.value?.freePreview) reporter.attach(id);
+    if (!data.value?.preview && !data.value?.freePreview) reporter.attach(l);
   } catch {
     if (currentId.value === id) videoMsg.value = 'The video could not be loaded.';
   }
@@ -123,26 +120,19 @@ onMounted(async () => {
         <div class="player-box">
           <div class="player">
             <!-- No d-block here: Vuetify makes it !important, which beats v-show. -->
-            <video v-show="!videoMsg && !hlsError" ref="video" controls playsinline controlslist="nodownload" class="w-100" @contextmenu.prevent />
+            <VideoFrame v-show="!videoMsg && !hlsError" :video="video" :levels="levels" :current="current" @select="setQuality">
+              <video ref="video" playsinline />
+            </VideoFrame>
             <div v-if="videoMsg || hlsError" class="msg d-flex flex-column align-center justify-center text-center pa-6">
               <v-icon icon="mdi-video-off-outline" size="40" class="mb-3" />
               <div class="text-body-1">{{ videoMsg ?? hlsError }}</div>
             </div>
           </div>
-          <div class="player-bar">
-            <span v-if="lesson">{{ duration(lesson.durationSec) }}</span>
-            <span class="ml-auto d-flex align-center ga-2">
-              <span class="text-caption text-muted">Quality</span>
-              <QualityMenu v-if="levels.length > 1" :levels="levels" :current="current" @select="setQuality" />
-              <span v-else class="text-caption text-muted">Auto</span>
-            </span>
-          </div>
         </div>
 
         <div v-if="lesson && !data.preview && !data.freePreview" class="callout" :class="{ success: lesson.completed }">
           <v-icon :icon="lesson.completed ? 'mdi-check-circle-outline' : 'mdi-clock-outline'" size="18" :color="lesson.completed ? 'success' : 'primary'" />
-          <span class="flex-grow-1 text-2">{{ lesson.completed ? 'Lesson complete. The next lesson is open.' : 'Watch at least 90% of this lesson to unlock the next one.' }}</span>
-          <span class="text-body-2 text-muted text-no-wrap">Watched {{ watchedPct }}%</span>
+          <span class="flex-grow-1 text-2">{{ lesson.completed ? 'Lesson complete. The next lesson is open.' : 'Watch this lesson to open the next one. You can go back at any time, but not skip ahead.' }}</span>
         </div>
 
         <div class="d-flex flex-wrap ga-3 justify-space-between">
@@ -152,11 +142,11 @@ onMounted(async () => {
           <v-btn v-else-if="data.quiz" color="primary" size="large" :disabled="!data.quiz.unlocked" :to="`/learn/${slug}/quiz`">Final test →</v-btn>
         </div>
 
-        <section v-if="lesson?.description || lesson?.attachmentUrls.length" class="panel pad">
+        <section v-if="lesson?.description || attachments.length" class="panel pad">
           <h2>About this lesson</h2>
           <p v-if="lesson?.description" class="text-body-2 text-muted mb-0" style="white-space: pre-line; line-height: 1.65">{{ lesson.description }}</p>
-          <div v-if="lesson?.attachmentUrls.length" class="d-flex flex-wrap ga-2">
-            <v-btn v-for="(u, i) in lesson.attachmentUrls" :key="u" :href="u" target="_blank" rel="noopener" size="small" variant="outlined" prepend-icon="mdi-paperclip">Attachment {{ i + 1 }}</v-btn>
+          <div v-if="attachments.length" class="d-flex flex-wrap ga-2">
+            <v-btn v-for="(u, i) in attachments" :key="u" :href="u" target="_blank" rel="noopener" size="small" variant="outlined" prepend-icon="mdi-paperclip">Attachment {{ i + 1 }}</v-btn>
           </div>
         </section>
 
@@ -175,7 +165,7 @@ onMounted(async () => {
         <LessonSidebar :data="data" :current-id="currentId" :slug="slug" @select="(id: string) => open(id, true)" />
       </aside>
     </div>
-    <v-snackbar :model-value="!!unlockedToast" @update:model-value="unlockedToast = ''" :timeout="5000">{{ unlockedToast }}</v-snackbar>
+    <v-snackbar :model-value="!!toast" @update:model-value="toast = ''" :timeout="5000">{{ toast }}</v-snackbar>
   </div>
 </template>
 
@@ -260,24 +250,10 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
 }
-.player video {
-  display: block;
-  max-height: 100%;
-  height: 100%;
-}
 .msg {
   width: 100%;
   height: 100%;
   color: var(--ot-video-text);
-}
-.player-bar {
-  background: var(--ot-deep);
-  padding: 8px 16px;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: 13px;
-  color: var(--ot-text-2);
 }
 .pad {
   padding: 24px;

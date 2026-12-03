@@ -176,7 +176,8 @@ export async function postMessage(user: User, thread: SupportThread, side: Side,
     const link = thread.type === 'SUPPORT' ? `/admin/support/${thread.id}` : `/instructor/messages/${thread.id}`;
     for (const id of staff) await notify(id, text, link);
   } else {
-    await notify(thread.userId, text, `/messages/${thread.id}`);
+    // The support chat is a panel on every page, so partners (who have no Messages page) can open it too.
+    await notify(thread.userId, text, thread.type === 'SUPPORT' ? `/?support=${thread.id}` : `/messages/${thread.id}`);
   }
   return { id: msg.id, body: msg.body, createdAt: msg.createdAt, mine: true, attachments: msg.attachments };
 }

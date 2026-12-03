@@ -64,8 +64,9 @@ describe('attempts and cycle reset', () => {
 
   it('PENDING_REVIEW counts as used, reset waits for grading', async () => {
     const u = await makeUser();
-    const admin = await makeUser('ADMIN');
+    const ins = await makeUser('INSTRUCTOR');
     const c = await makeCourse({ quiz: { maxAttempts: 1, passPercent: 100, essay: true } });
+    await prisma.courseInstructor.create({ data: { courseId: c.id, userId: ins.id } });
     const e = await enroll(u.id, c.id);
     await completeAllLessons(e.id);
     const start = await as(u.id).post(`/courses/${c.id}/quiz/start`);
@@ -77,19 +78,20 @@ describe('attempts and cycle reset', () => {
     expect(sub.body.attempt.status).toBe('PENDING_REVIEW');
     expect((await prisma.enrollment.findUniqueOrThrow({ where: { id: e.id } })).cycle).toBe(1);
 
-    const g = await as(admin.id).post(`/admin/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 0, comment: 'Too short' }] });
+    const g = await as(ins.id).post(`/instructor/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 0, comment: 'Too short' }] });
     expect(g.status).toBe(200);
     expect(g.body.passed).toBe(false);
     expect((await prisma.enrollment.findUniqueOrThrow({ where: { id: e.id } })).cycle).toBe(2);
     // Grading twice is refused.
-    const g2 = await as(admin.id).post(`/admin/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 1 }] });
+    const g2 = await as(ins.id).post(`/instructor/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 1 }] });
     expect(g2.status).toBe(409);
   });
 
   it('essay graded to pass issues certificate', async () => {
     const u = await makeUser();
-    const admin = await makeUser('ADMIN');
+    const ins = await makeUser('INSTRUCTOR');
     const c = await makeCourse({ quiz: { maxAttempts: 1, passPercent: 100, essay: true } });
+    await prisma.courseInstructor.create({ data: { courseId: c.id, userId: ins.id } });
     const e = await enroll(u.id, c.id);
     await completeAllLessons(e.id);
     const start = await as(u.id).post(`/courses/${c.id}/quiz/start`);
@@ -98,7 +100,7 @@ describe('attempts and cycle reset', () => {
     await as(u.id)
       .post(`/attempts/${start.body.id}/submit`)
       .send({ answers: [{ questionId: ids.questionId, optionId: ids.right }, { questionId: essayQ.id, essayText: 'Good' }] });
-    const g = await as(admin.id).post(`/admin/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 1 }] });
+    const g = await as(ins.id).post(`/instructor/grading/${start.body.id}`).send({ grades: [{ questionId: essayQ.id, points: 1 }] });
     expect(g.body.passed).toBe(true);
     expect(await prisma.certificate.count({ where: { enrollmentId: e.id } })).toBe(1);
   });

@@ -6,7 +6,7 @@ import { paged } from '../../lib/pagination.js';
 import type { CourseListQuery } from './catalog.schemas.js';
 import { availableMethods } from '../payments/checkout-methods.js';
 import { usdtWallet } from '../payments/usdt-wallet.js';
-import { ratingSummary } from '../reviews/reviews.service.js';
+import { courseRatings, ratingSummary, type Rating } from '../reviews/reviews.service.js';
 import { isHidden } from '../courses/access.js';
 
 export const cardInclude = {
@@ -18,7 +18,7 @@ export const cardInclude = {
 
 type CardCourse = Prisma.CourseGetPayload<{ include: typeof cardInclude }>;
 
-export function courseCard(c: CardCourse) {
+export function courseCard(c: CardCourse, rating: Rating) {
   return {
     id: c.id,
     slug: c.slug,
@@ -36,7 +36,13 @@ export function courseCard(c: CardCourse) {
     lessonCount: c.lessons.length,
     durationSec: c.lessons.reduce((s, l) => s + l.durationSec, 0),
     instructors: c.instructors.map((i) => i.user),
+    rating: { average: rating.average, count: rating.count },
   };
+}
+
+export async function courseCards(rows: CardCourse[]) {
+  const rating = await courseRatings(rows.map((c) => c.id));
+  return rows.map((c) => courseCard(c, rating(c.id)));
 }
 
 /** Learner-facing order: admin-pinned courses first (by pinOrder), then newest. No "pinned" flag is sent to learners. */
@@ -69,7 +75,7 @@ export async function listCourses(q: CourseListQuery) {
     }),
     prisma.course.count({ where }),
   ]);
-  return paged(rows.map(courseCard), total, q);
+  return paged(await courseCards(rows), total, q);
 }
 
 export async function courseDetail(slug: string, viewer?: User) {
@@ -111,7 +117,7 @@ export async function courseDetail(slug: string, viewer?: User) {
 
 
   return {
-    ...courseCard({ ...c, lessons: c.lessons }),
+    ...courseCard({ ...c, lessons: c.lessons }, rating),
     description: c.description,
     outcomes: c.outcomes,
     hasIntroVideo: Boolean(c.introVideoId),
@@ -135,7 +141,6 @@ export async function courseDetail(slug: string, viewer?: User) {
         }
       : null,
     paymentMethods: c.isFree ? [] : availableMethods(c, { usdt: (await usdtWallet()) !== null }),
-    rating: { average: rating.average, count: rating.count },
     viewer: viewer
       ? {
           enrolled: Boolean(enrollment),

@@ -12,12 +12,51 @@ export function publicName(name: string | null | undefined) {
   return parts.length === 1 ? parts[0] : `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
 }
 
+type RatingScope = string | { slug: string } | { instructorId: string };
+
+/** Courses learners can see or still own; drafts and courses waiting for approval do not count. */
+const openCourse = { status: { in: ['PUBLISHED', 'ARCHIVED'] } } satisfies Prisma.CourseWhereInput;
+
+function visibleReviews(of: RatingScope): Prisma.CourseReviewWhereInput {
+  if (typeof of === 'string') return { courseId: of, status: 'VISIBLE' };
+  if ('slug' in of) return { course: { slug: of.slug }, status: 'VISIBLE' };
+  return { course: { ...openCourse, instructors: { some: { userId: of.instructorId } } }, status: 'VISIBLE' };
+}
+
+export interface Rating {
+  average: number | null;
+  count: number;
+}
+const toRating = (sum: number, count: number): Rating => ({ average: count ? Math.round((sum / count) * 10) / 10 : null, count });
+
+async function ratingTotals(courseIds: string[]) {
+  if (!courseIds.length) return new Map<string, { sum: number; count: number }>();
+  const rows = await prisma.courseReview.groupBy({ by: ['courseId'], where: { courseId: { in: courseIds }, status: 'VISIBLE' }, _sum: { rating: true }, _count: { _all: true } });
+  return new Map(rows.map((r) => [r.courseId, { sum: r._sum.rating ?? 0, count: r._count._all }]));
+}
+
+/** Rating of each course, for cards. */
+export async function courseRatings(courseIds: string[]) {
+  const totals = await ratingTotals(courseIds);
+  return (id: string): Rating => toRating(totals.get(id)?.sum ?? 0, totals.get(id)?.count ?? 0);
+}
+
+/** Rating of each instructor: the average of every visible review on all the courses they teach. */
+export async function instructorRatings(userIds: string[]) {
+  const links = await prisma.courseInstructor.findMany({ where: { userId: { in: userIds }, course: openCourse }, select: { userId: true, courseId: true } });
+  const totals = await ratingTotals([...new Set(links.map((l) => l.courseId))]);
+  return (id: string): Rating => {
+    const own = links.filter((l) => l.userId === id).map((l) => totals.get(l.courseId) ?? { sum: 0, count: 0 });
+    return toRating(own.reduce((n, t) => n + t.sum, 0), own.reduce((n, t) => n + t.count, 0));
+  };
+}
+
 /** Average (1 decimal), count and 1..5 distribution of VISIBLE reviews. */
-/** By course id, or by slug (so a caller can fetch it together with the course itself). */
-export async function ratingSummary(course: string | { slug: string }) {
+/** By course id, by slug (so a caller can fetch it together with the course itself), or all courses of one instructor. */
+export async function ratingSummary(of: RatingScope) {
   const groups = await prisma.courseReview.groupBy({
     by: ['rating'],
-    where: typeof course === 'string' ? { courseId: course, status: 'VISIBLE' } : { course: { slug: course.slug }, status: 'VISIBLE' },
+    where: visibleReviews(of),
     _count: { _all: true },
   });
   const distribution: Record<1 | 2 | 3 | 4 | 5, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
@@ -30,7 +69,7 @@ export async function ratingSummary(course: string | { slug: string }) {
     count += g._count._all;
     sum += r * g._count._all;
   }
-  return { average: count ? Math.round((sum / count) * 10) / 10 : null, count, distribution };
+  return { ...toRating(sum, count), distribution };
 }
 
 async function visibleCourse(slug: string) {
@@ -39,23 +78,40 @@ async function visibleCourse(slug: string) {
   return c;
 }
 
-export async function listPublic(slug: string, p: { skip: number; take: number; page: number; pageSize: number }) {
-  const c = await visibleCourse(slug);
-  const where: Prisma.CourseReviewWhereInput = { courseId: c.id, status: 'VISIBLE' };
+interface PageInput {
+  skip: number;
+  take: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function listPublic(slug: string, p: PageInput) {
+  return reviewPage((await visibleCourse(slug)).id, p);
+}
+
+/** Reviews on every course an approved instructor teaches, newest first. */
+export async function listForInstructor(instructorId: string, p: PageInput) {
+  const found = await prisma.user.count({ where: { id: instructorId, role: 'INSTRUCTOR', status: 'ACTIVE', instructorProfile: { status: 'APPROVED' } } });
+  if (!found) throw new AppError('NOT_FOUND', 404);
+  return reviewPage({ instructorId }, p);
+}
+
+async function reviewPage(of: RatingScope, p: PageInput) {
+  const where = visibleReviews(of);
   const [rows, total, summary] = await Promise.all([
     prisma.courseReview.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: p.skip,
       take: p.take,
-      select: { id: true, rating: true, body: true, createdAt: true, updatedAt: true, user: { select: { name: true } } },
+      select: { id: true, rating: true, body: true, createdAt: true, updatedAt: true, user: { select: { name: true } }, course: { select: { title: true, slug: true } } },
     }),
     prisma.courseReview.count({ where }),
-    ratingSummary(c.id),
+    ratingSummary(of),
   ]);
   return {
     summary,
-    items: rows.map((r) => ({ id: r.id, rating: r.rating, body: r.body, createdAt: r.createdAt, edited: r.updatedAt.getTime() - r.createdAt.getTime() > 1000, author: publicName(r.user.name) })),
+    items: rows.map((r) => ({ id: r.id, rating: r.rating, body: r.body, createdAt: r.createdAt, edited: r.updatedAt.getTime() - r.createdAt.getTime() > 1000, author: publicName(r.user.name), course: r.course })),
     total,
     page: p.page,
     pageSize: p.pageSize,

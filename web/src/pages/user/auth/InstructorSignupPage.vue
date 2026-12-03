@@ -3,10 +3,12 @@
 // (certificates, degree, work letters). Then verify the email; an admin reviews the application before the
 // instructor tools open. The instructor picks which documents show on the public profile.
 import { computed, ref, watch } from 'vue';
+import NewPasswordFields from '@/components/auth/NewPasswordFields.vue';
 import ProfileFieldsForm from '@/components/instructor/ProfileFieldsForm.vue';
 import * as api from '@/api/instructors';
 import * as authApi from '@/api/auth';
 import { errorMessage, fileToBase64 } from '@/api/client';
+import * as rules from '@/utils/rules';
 
 interface Picked {
   key: number;
@@ -19,7 +21,7 @@ const step = ref<1 | 2>(1);
 const name = ref('');
 const email = ref('');
 const password = ref('');
-const show = ref(false);
+const repeat = ref('');
 const profile = ref<api.ProfileFields>({ phone: '', headline: '', bio: '', expertise: [] });
 const docs = ref<Picked[]>([]);
 const input = ref<HTMLInputElement | null>(null);
@@ -29,11 +31,6 @@ const done = ref<{ email: string; mailSent: boolean } | null>(null);
 const resent = ref(false);
 let seq = 0;
 
-const rules = {
-  required: (v: string) => !!v?.trim() || 'Required',
-  email: (v: string) => /^\S+@\S+\.\S+$/.test(v) || 'Enter a valid email',
-  password: (v: string) => (v?.length ?? 0) >= 8 || 'At least 8 characters',
-};
 const totalMb = computed(() => docs.value.reduce((s, d) => s + d.file.size, 0) / 1024 / 1024);
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 
@@ -41,7 +38,7 @@ const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp';
 async function next(e: Promise<{ valid: boolean }>) {
   error.value = '';
   if ((await e).valid) step.value = 2;
-  else error.value = 'Fill in the fields marked Required.';
+  else error.value = 'Check the fields marked in red.';
 }
 function pick(e: Event) {
   error.value = '';
@@ -136,21 +133,12 @@ watch([step, done], () => window.scrollTo({ top: 0 }));
         </div>
         <div v-if="error" class="callout danger" role="alert">{{ error }}</div>
 
-        <v-form v-if="step === 1" class="d-flex flex-column ga-1" @submit.prevent="next">
-          <v-text-field v-model="name" label="Full name" autocomplete="name" :rules="[rules.required]" />
-          <v-text-field v-model="email" label="Email" type="email" autocomplete="email" :rules="[rules.required, rules.email]" />
-          <v-text-field
-            v-model="password"
-            label="Password"
-            :type="show ? 'text' : 'password'"
-            autocomplete="new-password"
-            :rules="[rules.password]"
-            hint="Use 8 or more characters."
-            :append-inner-icon="show ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
-            @click:append-inner="show = !show"
-          />
+        <v-form v-if="step === 1" class="auth-form" @submit.prevent="next">
+          <v-text-field v-model="name" label="Full name" autocomplete="name" maxlength="100" hide-details="auto" :rules="[rules.required, rules.personName]" />
+          <v-text-field v-model="email" label="Email" type="email" autocomplete="email" hide-details="auto" :rules="[rules.required, rules.email]" />
+          <NewPasswordFields v-model="password" v-model:repeat="repeat" :email="email" :name="name" />
           <ProfileFieldsForm v-model="profile" />
-          <v-btn type="submit" color="primary" block min-height="48" class="mt-2">Next: documents</v-btn>
+          <v-btn type="submit" color="primary" block min-height="48">Next: documents</v-btn>
         </v-form>
 
         <template v-else>

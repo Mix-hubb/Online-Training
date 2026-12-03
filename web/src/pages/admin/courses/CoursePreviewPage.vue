@@ -3,10 +3,12 @@
 // Buying and enrolling are switched off here; drafts are served to admins by the catalog API.
 // 2026-11-27: also the instructor's own preview (/instructor/courses/:id/preview), and where admins review
 // instructor courses: Approve (publish) or Send back with a note the instructor sees in the editor.
+// 2026-12-03: "All content" plays every video and shows every lesson and test question, answers included.
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import { scope } from '@/api/admin/scope';
+import CourseReviewContent from '@/components/admin/CourseReviewContent.vue';
 import CoursePage from '@/pages/user/course/CoursePage.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as api from '@/api/admin/courses';
@@ -20,6 +22,7 @@ const base = scope();
 const isAdmin = base === '/admin';
 const exitTo = computed(() => (isAdmin && course.value?.ownerId ? '/admin/courses' : `${base}/courses/${id}`));
 const rejecting = ref(false);
+const view = ref<'content' | 'page'>(isAdmin ? 'content' : 'page'); // admins start with everything inside the course
 const note = ref('');
 const approving = ref(false);
 const busy = ref(false);
@@ -57,7 +60,8 @@ const label = (s: string) => LABEL[s] ?? s;
 <template>
   <div>
     <div class="pbar" role="status">
-      <span><strong>Preview mode.</strong> You see this course the way a learner sees it. Nothing here is saved or counted, and buying is switched off.</span>
+      <span v-if="view === 'content'"><strong>Content review.</strong> Every video, file and test question is open to you. Nothing here is saved or counted.</span>
+      <span v-else><strong>Preview mode.</strong> You see this course the way a learner sees it. Nothing here is saved or counted, and buying is switched off.</span>
       <span class="d-flex align-center ga-3">
         <StatusPill v-if="course" :label="label(course.status)" :tone="tone(course.status)" />
         <router-link :to="exitTo" class="exit">Exit preview</router-link>
@@ -78,7 +82,16 @@ const label = (s: string) => LABEL[s] ?? s;
     <div v-if="done" class="page pb-0"><div class="callout success" role="status">{{ done }}</div></div>
     <div v-if="err" class="page"><div class="callout danger" role="alert">{{ err }}</div></div>
     <v-skeleton-loader v-else-if="!course" type="heading, paragraph, image" color="surface" class="page" />
-    <CoursePage v-else :slug="course.slug" preview />
+    <template v-else>
+      <div v-if="isAdmin" class="page pb-0">
+        <div class="chipbar" role="group" aria-label="What to check">
+          <button type="button" :aria-pressed="view === 'content'" @click="view = 'content'">All content</button>
+          <button type="button" :aria-pressed="view === 'page'" @click="view = 'page'">Course page</button>
+        </div>
+      </div>
+      <CourseReviewContent v-if="view === 'content'" :course="course" />
+      <CoursePage v-else :slug="course.slug" preview />
+    </template>
     <ConfirmDialog v-model="approving" title="Approve this course?" confirm-label="Approve and publish" :loading="busy" @confirm="approve">
       <strong>{{ course?.title }}</strong> goes into the catalog now and learners can buy or enroll.
     </ConfirmDialog>

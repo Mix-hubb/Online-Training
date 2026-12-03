@@ -15,7 +15,7 @@ import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
 import { notifyAdmins } from '../../lib/notify.js';
-import { body, email, password } from '../../lib/validate.js';
+import { assertNotPersonal, body, email, password, personName } from '../../lib/validate.js';
 import { hit } from '../../lib/rate-limit.js';
 import { writeAudit } from '../../lib/audit.js';
 import { storage } from '../../providers/storage/index.js';
@@ -32,12 +32,13 @@ instructorSignupRouter.post(
     const input = body(
       req,
       profileFields.extend({
-        name: z.string().trim().min(1).max(100),
+        name: personName,
         email,
         password,
         documents: z.array(documentInput).min(1, 'Upload at least one document').max(MAX_DOCS),
       }),
     );
+    assertNotPersonal(input.password, input);
     if (await prisma.user.findUnique({ where: { email: input.email } })) {
       throw new AppError('VALIDATION_FAILED', 409, 'An account with this email already exists');
     }

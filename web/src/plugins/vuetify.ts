@@ -53,6 +53,8 @@ export const vuetify = createVuetify({
     VCard: { rounded: 'md', elevation: 0 },
     VTextField: { variant: 'outlined', rounded: 'md' },
     VSelect: { variant: 'outlined', rounded: 'md' },
+    VAutocomplete: { variant: 'outlined', rounded: 'md' },
+    VCombobox: { variant: 'outlined', rounded: 'md' },
     VTextarea: { variant: 'outlined', rounded: 'md' },
     VFileInput: { variant: 'outlined', rounded: 'md' },
     VAlert: { rounded: 'md' },

@@ -10,6 +10,7 @@
 //   PATCH /auth/me                 { name?, avatar?: file | null }  (2026-12-02: own name and photo)
 //   POST /auth/logout
 //   POST /auth/change-password     { currentPassword, newPassword }  (clears mustChangePassword)
+// Changing or resetting the password signs out every other session (User.sessionsValidFrom).
 // Email (Resend, src/mail.ts): verify link (24 h), reset link (1 h, single use), "password changed" notice.
 // Rate limits (in memory, lib/rate-limit.ts), 429 TOO_MANY_REQUESTS:
 //   login: 10 failed tries per email and 50 per IP in 15 min
@@ -24,7 +25,7 @@ import { prisma } from '../../db.js';
 import { config } from '../../config.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
-import { body, email, password } from '../../lib/validate.js';
+import { assertNotPersonal, body, email, password, personName } from '../../lib/validate.js';
 import { randomToken, sha256 } from '../../lib/tokens.js';
 import { sendMailSafe, verifyEmailMail, resetPasswordMail, passwordChangedMail } from '../../mail.js';
 import { clear, hit, isLimited } from '../../lib/rate-limit.js';
@@ -108,7 +109,8 @@ authRouter.post(
   '/register',
   h(async (req, res) => {
     limitIp('register', req.ip, 10, HOUR);
-    const input = body(req, z.object({ name: z.string().trim().min(1).max(100), email, password }));
+    const input = body(req, z.object({ name: personName, email, password }));
+    assertNotPersonal(input.password, input);
     const existing = await prisma.user.findUnique({ where: { email: input.email } });
     const passwordHash = await bcrypt.hash(input.password, 10);
     let user: User;
@@ -119,8 +121,9 @@ authRouter.post(
       // 2026-12-02: a sign-up that was never verified (e.g. the mail could not be sent) can start again:
       // the new name and password replace the old ones and a new verify link goes out. Nobody could log in
       // with the old password, and the account opens only from the mailbox.
+      // No mail left to send: change nothing, or the link already in the mailbox would open an account with this new password.
+      if (!mailAllowed(existing.email)) return void res.status(201).json({ ok: true, email: existing.email, mailSent: true });
       user = await prisma.user.update({ where: { id: existing.id }, data: { name: input.name, passwordHash } });
-      if (!mailAllowed(user.email)) return void res.status(201).json({ ok: true, email: user.email, mailSent: true });
     } else {
       throw new AppError('VALIDATION_FAILED', 409, 'An account with this email already exists');
     }
@@ -130,6 +133,13 @@ authRouter.post(
   }),
 );
 
+/** A new instructor application reaches the admins once its email is confirmed (no alerts for fake sign-ups). */
+async function announceApplication(user: User) {
+  if (user.role !== 'INSTRUCTOR') return;
+  const prof = await prisma.instructorProfile.findUnique({ where: { userId: user.id }, select: { status: true } });
+  if (prof?.status === 'PENDING') await notifyAdmins(`New instructor application from ${user.name}. Check the documents.`, `/admin/instructors/${user.id}`);
+}
+
 authRouter.post(
   '/verify-email',
   h(async (req, res) => {
@@ -138,11 +148,7 @@ authRouter.post(
     const before = await prisma.user.findUniqueOrThrow({ where: { id: row.userId }, select: { emailVerifiedAt: true } });
     const user = await prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } });
     if (user.status === 'BANNED') throw new AppError('BANNED', 403);
-    // A new instructor application reaches the admins once its email is confirmed (no alerts for fake sign-ups).
-    if (!before.emailVerifiedAt && user.role === 'INSTRUCTOR') {
-      const prof = await prisma.instructorProfile.findUnique({ where: { userId: user.id }, select: { status: true } });
-      if (prof?.status === 'PENDING') await notifyAdmins(`New instructor application from ${user.name}. Check the documents.`, `/admin/instructors/${user.id}`);
-    }
+    if (!before.emailVerifiedAt) await announceApplication(user);
     setSessionCookie(res, user.id);
     res.json({ user: await toMe(user) });
   }),
@@ -199,10 +205,22 @@ authRouter.post(
     let user = await prisma.user.findFirst({ where: { OR: [{ googleId: p.sub }, { email: mail }] } });
     if (user) {
       if (user.status === 'BANNED') throw new AppError('BANNED', 403);
+      const unverified = !user.emailVerifiedAt;
       user = await prisma.user.update({
         where: { id: user.id },
-        data: { googleId: p.sub, emailVerifiedAt: user.emailVerifiedAt ?? new Date(), avatarUrl: user.avatarUrl ?? p.picture },
+        data: {
+          googleId: p.sub,
+          emailVerifiedAt: user.emailVerifiedAt ?? new Date(),
+          avatarUrl: user.avatarUrl ?? p.picture,
+          // The address was never confirmed, so whoever signed up may not be the person Google just identified:
+          // their password (and the name they typed) must not open this account.
+          ...(unverified ? { passwordHash: null, name: p.name ?? user.name, sessionsValidFrom: new Date() } : {}),
+        },
       });
+      if (unverified) {
+        await prisma.authToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: new Date() } });
+        await announceApplication(user);
+      }
     } else {
       user = await prisma.user.create({
         data: { email: mail, name: p.name ?? mail.split('@')[0], googleId: p.sub, avatarUrl: p.picture, emailVerifiedAt: new Date() },
@@ -240,6 +258,7 @@ authRouter.post(
       data: {
         passwordHash: await bcrypt.hash(input.password, 10),
         mustChangePassword: false,
+        sessionsValidFrom: new Date(),
         emailVerifiedAt: before.emailVerifiedAt ?? new Date(),
       },
     });
@@ -266,7 +285,7 @@ authRouter.patch(
   h(async (req, res) => {
     const input = body(
       req,
-      z.object({ name: z.string().trim().min(1).max(100).optional(), avatar: fileInput.nullable().optional() }).refine((v) => v.name !== undefined || v.avatar !== undefined, 'Nothing to change'),
+      z.object({ name: personName.optional(), avatar: fileInput.nullable().optional() }).refine((v) => v.name !== undefined || v.avatar !== undefined, 'Nothing to change'),
     );
     let avatarUrl: string | null | undefined;
     if (input.avatar === null) avatarUrl = null;
@@ -293,6 +312,7 @@ authRouter.post(
   h(async (req, res) => {
     const input = body(req, z.object({ currentPassword: z.string().max(200).optional(), newPassword: password }));
     const user = req.user!;
+    assertNotPersonal(input.newPassword, user);
     if (user.passwordHash) {
       const ok = input.currentPassword ? await bcrypt.compare(input.currentPassword, user.passwordHash) : false;
       if (!ok) throw new AppError('VALIDATION_FAILED', 400, 'Current password is wrong');
@@ -302,8 +322,9 @@ authRouter.post(
     }
     const updated = await prisma.user.update({
       where: { id: user.id },
-      data: { passwordHash: await bcrypt.hash(input.newPassword, 10), mustChangePassword: false },
+      data: { passwordHash: await bcrypt.hash(input.newPassword, 10), mustChangePassword: false, sessionsValidFrom: new Date() },
     });
+    setSessionCookie(res, updated.id); // this browser stays signed in, every other session ends
     // Not for the first change of an admin-issued temporary password: that one was never the user's own.
     if (!user.mustChangePassword) await sendMailSafe(passwordChangedMail(updated.email));
     res.json({ user: await toMe(updated) });

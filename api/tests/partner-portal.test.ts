@@ -53,7 +53,9 @@ describe('partner portal', () => {
       .set('Cookie', cookie)
       .send({ currentPassword: acc.body.temporaryPassword, newPassword: 'My-own-pass-9' });
     expect(ch.body.user.mustChangePassword).toBe(false);
-    expect((await anon().get('/partner/summary').set('Cookie', cookie)).status).toBe(200);
+    // The old session ended with the password; the answer carries a new one.
+    const fresh = String(ch.headers['set-cookie']).split(';')[0];
+    expect((await anon().get('/partner/summary').set('Cookie', fresh)).status).toBe(200);
   });
 
   it('partner sees only own entries and payouts', async () => {

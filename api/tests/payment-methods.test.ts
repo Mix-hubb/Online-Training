@@ -72,7 +72,7 @@ describe('payment methods', () => {
     const c = await makeCourse({ isFree: false, priceMinor: 1000, priceThbMinor: 35000 });
     await prisma.course.update({ where: { id: c.id }, data: { thumbnailUrl: 'https://img.test/cover.webp' } });
     const id = (await as(u.id).post(`/courses/${c.id}/checkout/bank-transfer`)).body.order.id;
-    expect((await as(u.id).get(`/orders/${id}`)).body.course).toEqual({ title: c.title, slug: c.slug, thumbnailUrl: 'https://img.test/cover.webp' });
+    expect((await as(u.id).get(`/orders/${id}`)).body.course).toEqual({ title: c.title, slug: c.slug, thumbnailUrl: 'https://img.test/cover.webp', category: null });
   });
 
   it('dev checkout pays with the THB price', async () => {

@@ -29,6 +29,7 @@ const ICONS: Record<string, string> = {
   '/instructor/profile': 'mdi-account-card-outline',
   '/partner/revenue-sharing': 'mdi-chart-pie',
   '/partner/payouts': 'mdi-bank-transfer',
+  '/partner/company': 'mdi-office-building-outline',
   '/account/change-password': 'mdi-lock-outline',
 };
 const iconFor = (i: StaffNavItem) => i.icon ?? ICONS[i.to] ?? 'mdi-circle-small';

@@ -38,6 +38,7 @@ export const userRoutes: RouteRecordRaw[] = [
   // Profile
   { path: '/profile', name: 'profile', component: () => import('@/pages/user/profile/ProfilePage.vue'), meta: { auth: true } },
   { path: '/profile/orders', name: 'orders', component: () => import('@/pages/user/profile/OrdersPage.vue'), meta: { auth: true } },
+  { path: '/profile/orders/:id/receipt', name: 'receipt', component: () => import('@/pages/user/profile/ReceiptPage.vue'), meta: { auth: true } },
 
   // Public certificate verification
   { path: '/certificates/:number?', name: 'certificate', component: () => import('@/pages/public/CertificatePage.vue') },

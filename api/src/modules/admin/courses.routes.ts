@@ -11,6 +11,7 @@
 //   DELETE /admin/courses/:id/pin
 //   PUT    /admin/courses/pins          { ids } new order of the pinned courses (same set)
 // Pins are admin-only, no limit. Leaving PUBLISHED clears the pin.
+//   GET    /admin/courses/:id/intro  (signed introduction video URL, any status: admins review it before publishing)
 //   POST   /admin/courses/:id/intro-upload-init
 // 2026-11-27: instructors own the courses they create. This router is mounted under /admin AND /instructor;
 // every handler checks access (modules/courses/access.ts):
@@ -21,6 +22,8 @@
 //   POST   /admin/courses/:id/reject      ADMIN { reason }: IN_REVIEW -> DRAFT with reviewNote, owner notified
 //   POST   /admin/courses/:id/transfer    ADMIN { userId }: give an older course without an owner to an approved
 //                                         instructor (2026-11-30). They then manage all of it; going public needs review.
+// Going public (review, approve, publish) needs: a summary, lessons that all have a ready video, and a final test with
+// a question. A course with learners (or a transfer slip being checked) cannot go back to DRAFT: archive it instead.
 // Older courses without an owner stay fully admin-managed (status changes as before) until transferred.
 import { Router } from 'express';
 import { z } from 'zod';
@@ -28,15 +31,16 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
-import { body, query } from '../../lib/validate.js';
+import { body, query, httpUrl } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { paged, parsePage } from '../../lib/pagination.js';
 import { uniqueCourseSlug } from '../../lib/slug.js';
 import { video } from '../../providers/video/index.js';
 import { courseLearners } from '../learning/learners.service.js';
 import { STRIPE_MIN } from '../payments/checkout-methods.js';
-import { notify } from '../../lib/notify.js';
-import { assertAdmin, assertCourse } from '../courses/access.js';
+import { notify, notifyAdmins } from '../../lib/notify.js';
+import { assertAdmin, assertCourse, isHidden } from '../courses/access.js';
+import { isPlayable } from '../learning/lock.service.js';
 
 export const coursesAdminRouter = Router();
 
@@ -47,7 +51,7 @@ const courseFields = z.object({
   summary: z.string().trim().max(300).default(''),
   description: z.string().max(20000).default(''),
   outcomes: z.array(z.string().trim().min(1).max(200)).max(20).default([]),
-  thumbnailUrl: z.string().url().nullable().optional(),
+  thumbnailUrl: httpUrl.nullable().optional(),
   level: z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED']).default('BEGINNER'),
   categoryId: z.string().nullable().optional(),
   tagIds: z.array(z.string()).max(20).optional(),
@@ -69,6 +73,24 @@ function checkPrice(c: { isFree?: boolean; priceMinor?: number; priceThbMinor?: 
   }
 }
 
+/** Throws when learners could not finish the course: no lessons, a lesson without a ready video, no final test. */
+async function assertPublishable(courseId: string) {
+  const c = await prisma.course.findUniqueOrThrow({
+    where: { id: courseId },
+    include: { lessons: { orderBy: { order: 'asc' } }, quiz: { select: { questions: { select: { type: true } } } } },
+  });
+  const fail = (msg: string) => new AppError('VALIDATION_FAILED', 400, msg);
+  if (!c.lessons.length) throw fail('Add at least one lesson before publishing');
+  if (!c.summary.trim()) throw fail('Add a short summary before publishing');
+  const bad = c.lessons.find((l) => !isPlayable(l));
+  if (bad) throw fail(`Lesson ${bad.order} "${bad.title}" has no ready video. Upload one and wait until it shows Ready.`);
+  if (!c.quiz?.questions.length) throw fail('Add a final test with at least one question. Without it learners cannot finish the course or get a certificate.');
+  // Only instructors grade written answers: without one, learners would wait forever.
+  if (c.quiz.questions.some((q) => q.type === 'ESSAY') && !(await prisma.courseInstructor.count({ where: { courseId, user: { role: 'INSTRUCTOR' } } }))) {
+    throw fail('The final test has written questions. Assign an instructor to grade them first; admins cannot grade.');
+  }
+}
+
 async function loadFull(id: string) {
   const c = await prisma.course.findUnique({
     where: { id },
@@ -76,7 +98,7 @@ async function loadFull(id: string) {
       category: true,
       tags: { include: { tag: true } },
       lessons: { orderBy: { order: 'asc' }, include: { renditions: true } },
-      quiz: { include: { questions: { orderBy: { order: 'asc' }, include: { options: true } } } },
+      quiz: { include: { questions: { orderBy: { order: 'asc' }, include: { options: { orderBy: { id: 'asc' } } } } } },
       instructors: { include: { user: { select: { id: true, name: true, email: true } } } },
       owner: { select: { id: true, name: true, email: true } },
       _count: { select: { enrollments: true, orders: true } },
@@ -229,6 +251,16 @@ coursesAdminRouter.delete(
 );
 
 coursesAdminRouter.get(
+  '/courses/:id/intro',
+  h(async (req, res) => {
+    await assertCourse(req.user, req.params.id, 'view');
+    const c = await prisma.course.findUnique({ where: { id: req.params.id }, select: { introVideoId: true } });
+    if (!c?.introVideoId) throw new AppError('NOT_FOUND', 404);
+    res.json({ url: await video.getSignedPlaybackUrl(c.introVideoId, 2 * 3600) });
+  }),
+);
+
+coursesAdminRouter.get(
   '/courses/:id',
   h(async (req, res) => {
     await assertCourse(req.user, req.params.id, 'view');
@@ -271,7 +303,7 @@ coursesAdminRouter.post(
   h(async (req, res) => {
     const { status } = body(req, z.object({ status: z.enum(['DRAFT', 'IN_REVIEW', 'PUBLISHED', 'ARCHIVED']) }));
     await assertCourse(req.user, req.params.id, 'owner');
-    const c = await prisma.course.findUnique({ where: { id: req.params.id }, include: { lessons: true } });
+    const c = await prisma.course.findUnique({ where: { id: req.params.id } });
     if (!c) throw new AppError('NOT_FOUND', 404);
     if (c.ownerId) {
       // Instructor-owned: going public always passes an admin review (approve / reject below).
@@ -287,9 +319,16 @@ coursesAdminRouter.post(
     } else if (status === 'IN_REVIEW') {
       throw new AppError('VALIDATION_FAILED', 400, 'Only instructor-owned courses go through review');
     }
-    if (status === 'PUBLISHED' || status === 'IN_REVIEW') {
-      if (!c.lessons.length) throw new AppError('VALIDATION_FAILED', 400, 'Add at least one lesson before publishing');
-      if (!c.summary.trim()) throw new AppError('VALIDATION_FAILED', 400, 'Add a short summary before publishing');
+    if (status === 'PUBLISHED' || status === 'IN_REVIEW') await assertPublishable(c.id);
+    if (status === 'DRAFT' && !isHidden(c.status)) {
+      // Learners cannot open a draft, so this would take away a course they already have.
+      const [learners, slips] = await Promise.all([
+        prisma.enrollment.count({ where: { courseId: c.id } }),
+        prisma.paymentSlip.count({ where: { status: 'PENDING', order: { courseId: c.id } } }),
+      ]);
+      if (learners || slips) {
+        throw new AppError('VALIDATION_FAILED', 409, `This course has ${learners ? 'learners' : 'a payment being checked'}, so it cannot go back to draft. Archive it instead: it leaves the site and its learners keep access.`);
+      }
     }
     await prisma.course.update({
       where: { id: c.id },
@@ -301,6 +340,7 @@ coursesAdminRouter.post(
       },
     });
     await writeAudit(req.user!.id, 'course.status', 'Course', c.id, { from: c.status, to: status });
+    if (status === 'IN_REVIEW') await notifyAdmins(`"${c.title}" is waiting for your approval before it goes public.`, `/admin/courses/${c.id}/preview`);
     res.json(await loadFull(c.id));
   }),
 );
@@ -381,6 +421,7 @@ coursesAdminRouter.post(
   h(async (req, res) => {
     assertAdmin(req.user);
     const c = await inReview(req.params.id);
+    await assertPublishable(c.id);
     await prisma.$transaction(async (tx) => {
       await tx.course.update({ where: { id: c.id }, data: { status: 'PUBLISHED', publishedAt: c.publishedAt ?? new Date(), reviewNote: null } });
       if (c.ownerId) await notify(c.ownerId, `Your course "${c.title}" is approved and now public.`, `/courses/${c.slug}`, tx);

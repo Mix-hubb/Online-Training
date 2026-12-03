@@ -24,9 +24,9 @@ async function submit() {
   </AuthMessageCard>
   <AuthMessageCard v-else title="Forgot your password?" icon="mdi-lock-question">
     <p class="text-body-2 text-muted mb-6">Enter your email and we will send you a link to set a new one.</p>
-    <v-form @submit.prevent="submit">
-      <v-text-field v-model="email" label="Email" type="email" autocomplete="email" :rules="[(v: string) => /^\S+@\S+\.\S+$/.test(v) || 'Enter a valid email']" />
-      <v-btn type="submit" color="primary" block size="large" :loading="busy" class="mt-2">Send reset link</v-btn>
+    <v-form class="auth-form" @submit.prevent="submit">
+      <v-text-field v-model="email" label="Email" type="email" autocomplete="email" hide-details="auto" :rules="[(v: string) => /^\S+@\S+\.\S+$/.test(v) || 'Enter a valid email']" />
+      <v-btn type="submit" color="primary" block size="large" :loading="busy">Send reset link</v-btn>
     </v-form>
     <div class="text-center mt-4"><router-link to="/login" class="text-body-2">Back to log in</router-link></div>
   </AuthMessageCard>

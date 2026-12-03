@@ -1,15 +1,18 @@
 <script setup lang="ts">
-// Profile: My learning (statuses from 15.3), certificates, notifications, account.
+// Profile, top to bottom: who you are (centred), About you, My learning in tabs. Notifications open in a window.
 import { computed, onMounted, ref } from 'vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import StatusPill from '@/components/common/StatusPill.vue';
 import * as certApi from '@/api/certificates';
 import * as learningApi from '@/api/learning';
-import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
+import LearnerDetails from '@/components/common/LearnerDetails.vue';
+import IconTabs from '@/components/common/IconTabs.vue';
+import ProfileCover from '@/components/common/ProfileCover.vue';
+import ProfileIdentity from '@/components/common/ProfileIdentity.vue';
 import { useAuthStore } from '@/stores/auth';
 import { useNotificationsStore } from '@/stores/notifications';
 import type { LearningStatus, MyCourse } from '@/types';
-import { date, dateTime, initials, learningStatusLabel } from '@/utils/format';
+import { date, dateTime, learningStatusLabel } from '@/utils/format';
 import CourseCover from '@/components/course/CourseCover.vue';
 import ProgressRing from '@/components/common/ProgressRing.vue';
 
@@ -17,20 +20,27 @@ const auth = useAuthStore();
 const notes = useNotificationsStore();
 const courses = ref<MyCourse[] | null>(null);
 const certs = ref<Awaited<ReturnType<typeof certApi.mine>> | null>(null);
-const filter = ref<'all' | 'active' | 'done'>('all');
-const tabs = [
-  { v: 'all' as const, label: 'All' },
-  { v: 'active' as const, label: 'In progress' },
-  { v: 'done' as const, label: 'Completed' },
-];
+type Tab = 'active' | 'done' | 'certs';
+const tab = ref<Tab>('active');
+const notesOpen = ref(false);
+const active = computed(() => (courses.value ?? []).filter((c) => c.status !== 'COMPLETED'));
+const completed = computed(() => (courses.value ?? []).filter((c) => c.status === 'COMPLETED'));
+const shown = computed(() => (tab.value === 'done' ? completed.value : active.value));
+const tabs = computed(() => [
+  { v: 'active' as const, label: 'Continue learning', icon: 'mdi-book-play-outline', n: active.value.length },
+  { v: 'done' as const, label: 'Completed courses', icon: 'mdi-check-decagram-outline', n: completed.value.length },
+  { v: 'certs' as const, label: 'Certificates', icon: 'mdi-certificate-outline', n: certs.value?.length ?? 0 },
+]);
+function openNote(id: string) {
+  notesOpen.value = false;
+  void notes.markRead(id);
+}
 
 onMounted(async () => {
   void notes.refresh();
   [courses.value, certs.value] = await Promise.all([learningApi.myCourses().catch(() => []), certApi.mine().catch(() => [])]);
 });
-const shown = computed(() => (courses.value ?? []).filter((c) => (filter.value === 'all' ? true : filter.value === 'done' ? c.status === 'COMPLETED' : c.status !== 'COMPLETED')));
 // Edit name and photo (2026-12-02, TID-073): learners only. Instructors and admins edit theirs in their own area.
-const editing = ref(false);
 const savedToast = ref(false);
 const staffProfile = computed(() => (auth.user?.role === 'ADMIN' ? '/admin/settings' : auth.user?.role === 'INSTRUCTOR' ? '/instructor/profile' : null));
 
@@ -51,132 +61,171 @@ const action: Record<LearningStatus, string> = {
 
 <template>
   <div class="page profile">
-    <aside class="side" aria-label="Profile">
-      <section class="panel pa-5 d-flex flex-column ga-4">
-        <div class="d-flex align-center ga-3">
-          <v-avatar size="52" color="primary-tint">
-            <v-img v-if="auth.user?.avatarUrl" :src="auth.user.avatarUrl" :alt="auth.user.name" />
-            <span v-else class="font-weight-bold" style="color: var(--ot-accent-tint-text)">{{ initials(auth.user?.name ?? '') }}</span>
-          </v-avatar>
-          <div style="min-width: 0">
-            <div class="font-weight-bold text-body-1">{{ auth.user?.name }}</div>
-            <div class="text-body-2 text-muted text-truncate">{{ auth.user?.email }}</div>
-          </div>
-        </div>
-        <span class="pill success align-self-start">{{ auth.user?.hasPassword ? 'Email verified' : 'Google account' }}</span>
-        <div class="d-flex flex-column ga-2">
-          <v-btn v-if="auth.user?.hasPassword" variant="outlined" block to="/account/change-password">Change password</v-btn>
-          <v-btn v-if="staffProfile" variant="outlined" block prepend-icon="mdi-pencil-outline" :to="staffProfile">Edit profile</v-btn>
-          <v-btn v-else variant="outlined" block prepend-icon="mdi-pencil-outline" @click="editing = true">Edit profile</v-btn>
-          <v-btn variant="outlined" block to="/profile/orders">Orders and receipts</v-btn>
-        </div>
-      </section>
+    <section class="panel hero" aria-label="Profile">
+      <ProfileCover class="cover-edge">
+        <button type="button" class="bell" aria-haspopup="dialog" @click="notesOpen = true">
+          <v-icon icon="mdi-bell-outline" size="20" aria-hidden="true" />Notifications<span v-if="notes.unread" class="count alert">{{ notes.unread }}<span class="sr-only"> new</span></span>
+        </button>
+      </ProfileCover>
+      <ProfileIdentity :staff-to="staffProfile" @saved="savedToast = true" />
+      <p class="mail">{{ auth.user?.email }}</p>
+      <span class="pill success">{{ auth.user?.hasPassword ? 'Email verified' : 'Google account' }}</span>
+      <div class="acts">
+        <v-btn v-if="auth.user?.hasPassword" variant="outlined" prepend-icon="mdi-lock-outline" to="/account/change-password">Change password</v-btn>
+        <v-btn variant="outlined" prepend-icon="mdi-receipt-text-outline" to="/profile/orders">Orders and receipts</v-btn>
+      </div>
+    </section>
 
-      <section class="panel" aria-labelledby="notif-h">
-        <div class="panel-head">
-          <h2 id="notif-h" class="h2">Notifications</h2>
-          <span v-if="notes.unread" class="pill">{{ notes.unread }} new</span>
-        </div>
-        <div v-if="!notes.items.length" class="pa-5 text-body-2 text-muted">No notifications yet.</div>
-        <component
-          :is="n.link ? 'router-link' : 'div'"
-          v-for="n in notes.items.slice(0, 8)"
-          :key="n.id"
-          :to="n.link ?? undefined"
-          class="note"
-          :class="{ unread: !n.readAt }"
-          @click="notes.markRead(n.id)"
-        >
-          <span class="text-body-2">{{ n.text }}</span>
-          <span class="text-caption text-muted">{{ dateTime(n.createdAt) }}</span>
-        </component>
-        <div v-if="notes.unread" class="pa-3"><v-btn size="small" variant="text" color="primary" @click="notes.markAll()">Mark all read</v-btn></div>
-      </section>
-    </aside>
+    <LearnerDetails v-if="!staffProfile" />
+
+    <section aria-labelledby="learn-h" class="d-flex flex-column ga-4">
+      <h2 id="learn-h" class="page-title mb-0">My learning</h2>
+      <IconTabs v-model="tab" :tabs="tabs" labelledby="learn-h" panel="learn-panel" />
+      <div id="learn-panel" role="tabpanel" :aria-labelledby="`tab-${tab}`" class="d-flex flex-column ga-4">
+        <template v-if="tab !== 'certs'">
+          <v-skeleton-loader v-if="!courses" type="list-item-avatar-two-line@3" color="surface" />
+          <EmptyState v-else-if="!shown.length && tab === 'done'" class="panel" icon="mdi-check-decagram-outline" title="No completed courses yet" text="Pass the final test of a course and it appears here." />
+          <EmptyState v-else-if="!shown.length" class="panel" icon="mdi-school-outline" title="No courses in progress" text="Courses you enrol in appear here." action-label="Browse courses" action-to="/" />
+          <article v-for="c in shown" :key="c.enrollmentId" class="row panel">
+            <span class="thumb"><CourseCover :image-url="c.course.thumbnailUrl" :title="c.course.title" size="sm" /></span>
+            <div class="flex-grow-1 d-flex flex-column ga-2" style="min-width: 0">
+              <router-link :to="`/courses/${c.course.slug}`" class="title">{{ c.course.title }}</router-link>
+              <div class="d-flex flex-wrap align-center ga-2">
+                <StatusPill :label="learningStatusLabel[c.status]" :tone="tone(c.status)" />
+                <span v-if="c.cycle > 1" class="pill neutral">Round {{ c.cycle }}</span>
+                <span class="text-body-2 text-muted">{{ c.completedLessons }} of {{ c.totalLessons }} lessons · Last activity {{ date(c.lastActivity) }}</span>
+              </div>
+            </div>
+            <ProgressRing :percent="c.percent" :label="`${c.course.title} lesson progress`" />
+            <div class="d-flex flex-wrap ga-2">
+              <v-btn v-if="c.certificate" variant="outlined" :to="`/certificates/${c.certificate.number}`">Certificate</v-btn>
+              <v-btn color="primary" :to="target(c)">{{ action[c.status] }}</v-btn>
+            </div>
+          </article>
+        </template>
+        <template v-else>
+          <EmptyState v-if="certs && !certs.length" class="panel" icon="mdi-certificate-outline" title="No certificates yet" text="Pass a course's final test to earn one." />
+          <div v-else class="certs">
+            <div v-for="c in certs ?? []" :key="c.id" class="panel cert pa-5 d-flex flex-column ga-2">
+              <span class="icon-tile hl mb-1"><v-icon icon="mdi-certificate-outline" /></span>
+              <div class="text-caption text-muted mono">{{ c.number }}</div>
+              <div class="font-weight-bold">{{ c.course.title }}</div>
+              <div class="text-caption text-muted">Issued {{ date(c.issuedAt) }}</div>
+              <div class="d-flex flex-wrap ga-2 mt-2">
+                <v-btn size="small" color="primary" prepend-icon="mdi-download" @click="certApi.downloadPdf(c.id, c.number)">PDF</v-btn>
+                <v-btn size="small" variant="outlined" :to="`/certificates/${c.number}`">Public link</v-btn>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
 
     <v-snackbar v-model="savedToast" :timeout="2500">Profile saved</v-snackbar>
-    <v-dialog v-model="editing" max-width="440">
-      <v-card>
-        <v-card-title class="pt-5 px-6">Edit profile</v-card-title>
-        <v-card-text class="px-6 pb-5">
-          <AccountIdentityForm v-if="editing" cancelable @saved="(editing = false), (savedToast = true)" @cancel="editing = false" />
+    <v-dialog v-model="notesOpen" max-width="520" scrollable>
+      <v-card color="surface">
+        <div class="notes-head">
+          <h2 id="notif-h">Notifications</h2>
+          <v-btn v-if="notes.unread" size="small" variant="text" color="primary" @click="notes.markAll()">Mark all read</v-btn>
+          <v-btn icon="mdi-close" variant="text" size="small" aria-label="Close" @click="notesOpen = false" />
+        </div>
+        <v-card-text class="pa-0" tabindex="0" role="region" aria-labelledby="notif-h">
+          <EmptyState v-if="!notes.items.length" icon="mdi-bell-outline" title="No notifications yet" text="News about your courses and payments appears here." />
+          <component :is="n.link ? 'router-link' : 'div'" v-for="n in notes.items" :key="n.id" :to="n.link ?? undefined" class="note" :class="{ unread: !n.readAt }" @click="n.link ? openNote(n.id) : notes.markRead(n.id)">
+            <span class="text-body-2">{{ n.text }}</span>
+            <span class="text-caption text-muted">{{ dateTime(n.createdAt) }}</span>
+          </component>
         </v-card-text>
       </v-card>
     </v-dialog>
-
-    <div class="main-col">
-      <section aria-labelledby="learn-h" class="d-flex flex-column ga-4">
-        <div class="d-flex flex-wrap align-center justify-space-between ga-3">
-          <h1 id="learn-h" class="page-title mb-0">My learning</h1>
-          <div role="tablist" aria-label="Filter courses" class="seg">
-            <button v-for="t in tabs" :key="t.v" type="button" role="tab" :aria-selected="filter === t.v" :class="{ on: filter === t.v }" @click="filter = t.v">{{ t.label }}</button>
-          </div>
-        </div>
-        <v-skeleton-loader v-if="!courses" type="list-item-avatar-two-line@3" color="surface" />
-        <EmptyState v-else-if="!shown.length" class="panel" icon="mdi-school-outline" title="No courses here yet" text="Courses you enrol in appear here." action-label="Browse courses" action-to="/" />
-        <article v-for="c in shown" :key="c.enrollmentId" class="row panel">
-          <span class="thumb"><CourseCover :image-url="c.course.thumbnailUrl" :title="c.course.title" size="sm" /></span>
-          <div class="flex-grow-1 d-flex flex-column ga-2" style="min-width: 0">
-            <router-link :to="`/courses/${c.course.slug}`" class="title">{{ c.course.title }}</router-link>
-            <div class="d-flex flex-wrap align-center ga-2">
-              <StatusPill :label="learningStatusLabel[c.status]" :tone="tone(c.status)" />
-              <span v-if="c.cycle > 1" class="pill neutral">Round {{ c.cycle }}</span>
-              <span class="text-body-2 text-muted">{{ c.completedLessons }} of {{ c.totalLessons }} lessons · Last activity {{ date(c.lastActivity) }}</span>
-            </div>
-          </div>
-          <ProgressRing :percent="c.percent" :label="`${c.course.title} lesson progress`" />
-          <div class="d-flex flex-wrap ga-2">
-            <v-btn v-if="c.certificate" variant="outlined" :to="`/certificates/${c.certificate.number}`">Certificate</v-btn>
-            <v-btn color="primary" :to="target(c)">{{ action[c.status] }}</v-btn>
-          </div>
-        </article>
-      </section>
-
-      <section aria-labelledby="cert-h" class="d-flex flex-column ga-4">
-        <h2 id="cert-h" class="section-title my-0">Certificates</h2>
-        <div v-if="certs && !certs.length" class="panel pa-5 text-body-2 text-muted">No certificates yet. Pass a course's final test to earn one.</div>
-        <div class="certs">
-          <div v-for="c in certs ?? []" :key="c.id" class="panel cert pa-5 d-flex flex-column ga-2">
-            <span class="icon-tile hl mb-1"><v-icon icon="mdi-certificate-outline" /></span>
-            <div class="text-caption text-muted mono">{{ c.number }}</div>
-            <div class="font-weight-bold">{{ c.course.title }}</div>
-            <div class="text-caption text-muted">Issued {{ date(c.issuedAt) }}</div>
-            <div class="d-flex flex-wrap ga-2 mt-2">
-              <v-btn size="small" color="primary" prepend-icon="mdi-download" @click="certApi.downloadPdf(c.id, c.number)">PDF</v-btn>
-              <v-btn size="small" variant="outlined" :to="`/certificates/${c.number}`">Public link</v-btn>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
   </div>
 </template>
 
 <style scoped>
 .profile {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 28px;
-  align-items: flex-start;
-}
-.side {
-  flex: 1 1 300px;
-  max-width: 360px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-.main-col {
-  flex: 999 1 560px;
-  min-width: 0;
+  max-width: 1120px;
   display: flex;
   flex-direction: column;
   gap: 32px;
 }
-.h2 {
-  margin: 0;
-  font-size: 16px;
+/* Who you are: centred, the photo sits on the edge of the cover. */
+.hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0 24px 28px;
+  overflow: hidden;
+  text-align: center;
+}
+.cover-edge {
+  margin: 0 -24px;
+}
+.bell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ot-surface);
+  color: var(--ot-text);
+  box-shadow: var(--ot-shadow-card);
+  font-size: 14px;
   font-weight: 600;
+  cursor: pointer;
+}
+.bell:hover {
+  color: var(--ot-accent-strong);
+}
+.bell:focus-visible {
+  outline: 3px solid var(--ot-hl);
+  outline-offset: 2px;
+}
+.mail {
+  margin: 0 0 4px;
+  font-size: 15px;
+  color: var(--ot-muted);
+  overflow-wrap: anywhere;
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+.count {
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--ot-border);
+  color: var(--ot-text-2);
+  font-family: var(--ot-font);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 22px;
+  text-align: center;
+}
+.count.alert {
+  background: var(--ot-danger);
+  color: #fff;
+}
+.notes-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 12px 20px;
+  border-bottom: 1px solid var(--ot-border);
+}
+.notes-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 18px;
+}
+.note:last-child {
+  border-bottom: 0;
 }
 .note {
   display: flex;
@@ -193,32 +242,6 @@ const action: Record<LearningStatus, string> = {
   padding-left: 17px;
   background: var(--ot-info-bg);
   color: var(--ot-text);
-}
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--ot-input-border);
-  border-radius: var(--ot-radius-control);
-  background: var(--ot-surface);
-  overflow: hidden;
-  box-shadow: var(--ot-shadow-btn);
-}
-.seg button {
-  min-height: var(--ot-control-h);
-  padding: 0 16px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--ot-muted);
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.seg button + button {
-  border-left: 1px solid var(--ot-input-border);
-}
-.seg button.on {
-  background: var(--ot-accent-tint);
-  color: var(--ot-accent-strong);
-  font-weight: 600;
 }
 .row {
   display: flex;
@@ -276,9 +299,14 @@ const action: Record<LearningStatus, string> = {
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
 }
-@media (max-width: 960px) {
-  .side {
-    max-width: none;
+@media (max-width: 600px) {
+  .profile {
+    gap: 24px;
+  }
+  .acts {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr;
   }
 }
 </style>

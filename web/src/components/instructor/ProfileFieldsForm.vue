@@ -18,16 +18,17 @@ function addTag() {
 </script>
 
 <template>
-  <div class="d-flex flex-column ga-1">
-    <v-text-field v-model="f.phone" label="Phone (admins only)" type="tel" autocomplete="tel" :rules="[rules.phone]" />
-    <v-text-field v-model="f.headline" label="Headline" placeholder="e.g. Network engineer, 10 years in data centres" maxlength="120" counter :rules="[rules.required]" />
-    <v-textarea v-model="f.bio" label="About you" hint="Your teaching and work experience. Shown on your public profile." rows="4" auto-grow maxlength="3000" counter :rules="[rules.required]" />
+  <div class="auth-form">
+    <v-text-field v-model="f.phone" label="Phone (admins only)" type="tel" autocomplete="tel" hide-details="auto" :rules="[rules.phone]" />
+    <v-text-field v-model="f.headline" label="Headline" placeholder="e.g. Network engineer, 10 years in data centres" maxlength="120" counter hide-details="auto" :rules="[rules.required]" />
+    <v-textarea v-model="f.bio" label="About you" hint="Your teaching and work experience. Shown on your public profile." persistent-hint hide-details="auto" rows="4" auto-grow maxlength="3000" counter :rules="[rules.required]" />
     <div class="d-flex flex-column ga-2">
       <v-text-field
         v-model="tag"
         label="Areas of expertise (optional)"
         hint="Type one and press Enter. Up to 10."
         persistent-hint
+        hide-details="auto"
         :disabled="f.expertise.length >= 10"
         @keydown.enter.prevent="addTag"
         @blur="addTag"

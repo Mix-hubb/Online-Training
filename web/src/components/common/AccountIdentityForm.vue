@@ -1,17 +1,17 @@
 <script setup lang="ts">
-// Own name and photo (PATCH /auth/me), 2026-12-02. Learners use it in a dialog on Profile; instructors on
+// Own name and photo (PATCH /auth/me), 2026-12-02. Learners edit theirs on Profile (ProfileIdentity.vue); instructors use this on
 // My application; admins in Settings. The name shows on certificates, reviews, messages and the instructor page.
 import { computed, onBeforeUnmount, ref } from 'vue';
 import * as authApi from '@/api/auth';
 import { errorMessage, fileToBase64 } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { initials } from '@/utils/format';
+import { checkPhoto } from '@/utils/photo';
 
-const props = defineProps<{ cancelable?: boolean; hint?: string }>();
-const emit = defineEmits<{ saved: []; cancel: [] }>();
+const props = defineProps<{ hint?: string }>();
+const emit = defineEmits<{ saved: [] }>();
 
 const auth = useAuthStore();
-const MAX_PHOTO = 5 * 1024 * 1024;
 const name = ref(auth.user?.name ?? '');
 const photo = ref<{ file: File; preview: string } | null>(null);
 const removePhoto = ref(false);
@@ -32,9 +32,8 @@ function pick(e: Event) {
   const f = input.files?.[0];
   input.value = '';
   if (!f) return;
-  if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type)) return void (err.value = 'Choose a JPG, PNG or WebP image.');
-  if (f.size > MAX_PHOTO) return void (err.value = 'The photo must be 5 MB or smaller.');
-  err.value = '';
+  err.value = checkPhoto(f);
+  if (err.value) return;
   done.value = false;
   clearPhoto();
   photo.value = { file: f, preview: URL.createObjectURL(f) };
@@ -95,10 +94,9 @@ async function save() {
       @update:model-value="done = false"
     />
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>
-    <div class="d-flex align-center ga-3" :class="{ 'justify-end': props.cancelable }">
-      <span v-if="done && !props.cancelable" class="text-caption text-success" role="status">Saved</span>
-      <v-btn v-if="props.cancelable" variant="text" :disabled="saving" @click="emit('cancel')">Cancel</v-btn>
-      <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="!changed && !props.cancelable">Save</v-btn>
+    <div class="d-flex align-center ga-3">
+      <span v-if="done" class="text-caption text-success" role="status">Saved</span>
+      <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="!changed">Save</v-btn>
     </div>
   </form>
 </template>

@@ -1,10 +1,11 @@
 // Start / save / submit attempts. The time limit is enforced on the server (startedAt + timeLimitMin).
 // Saving after the deadline is rejected (ATTEMPT_EXPIRED); a late submit is auto-submitted with the saved answers.
+import crypto from 'node:crypto';
 import type { QuizAttempt } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { completedLessonIds } from '../learning/progress.service.js';
-import { quizUnlocked } from '../learning/lock.service.js';
+import { lessonLockSelect, quizUnlocked } from '../learning/lock.service.js';
 import { autoGrade } from './grading.service.js';
 import { transactionWithMail } from '../../lib/mail-outbox.js';
 import { attemptInclude, deadlineOf, serializeAttempt } from './attempt.serializer.js';
@@ -50,12 +51,12 @@ export async function quizOverview(userId: string, courseId: string) {
   const [e, quiz, lessons, attempts] = await Promise.all([
     prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId }, suspendedAt: null } }),
     prisma.quiz.findUnique({ where: { courseId }, include: { _count: { select: { questions: true } } } }),
-    prisma.lesson.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: { id: true } }),
+    prisma.lesson.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: lessonLockSelect }),
     prisma.quizAttempt.findMany({ where: { enrollment: { userId, courseId } }, orderBy: { startedAt: 'desc' } }),
   ]);
   if (!e) throw new AppError('NOT_ENROLLED', 403);
   if (!quiz) throw new AppError('NOT_FOUND', 404);
-  const unlocked = quizUnlocked(lessons.map((l) => l.id), await completedLessonIds(e));
+  const unlocked = quizUnlocked(lessons, await completedLessonIds(e));
   const cur = attempts.filter((a) => a.cycle === e.cycle);
   return {
     quizId: quiz.id,
@@ -90,8 +91,8 @@ export async function startAttempt(userId: string, courseId: string) {
   const quiz = await prisma.quiz.findUnique({ where: { courseId }, include: { _count: { select: { questions: true } } } });
   if (!quiz || quiz._count.questions === 0) throw new AppError('NOT_FOUND', 404);
 
-  const lessons = await prisma.lesson.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: { id: true } });
-  if (!quizUnlocked(lessons.map((l) => l.id), await completedLessonIds(e))) {
+  const lessons = await prisma.lesson.findMany({ where: { courseId }, orderBy: { order: 'asc' }, select: lessonLockSelect });
+  if (!quizUnlocked(lessons, await completedLessonIds(e))) {
     throw new AppError('QUIZ_LOCKED', 403, 'Finish all lessons first');
   }
 
@@ -111,23 +112,26 @@ export async function startAttempt(userId: string, courseId: string) {
   return viewAttempt(userId, a.id);
 }
 
+/**
+ * Saves the answers in one statement (a long test used to need one round trip per question).
+ * An answer to a question or option that no longer exists is skipped: the instructor changed the test while the
+ * learner was taking it, and that must not stop the learner from submitting the rest.
+ */
 async function writeAnswers(attemptId: string, questions: { id: string; type: string; options: { id: string }[] }[], answers: AnswerInput[]) {
+  const rows = new Map<string, { id: string; questionId: string; optionId: string | null; essayText: string | null }>();
   for (const ans of answers) {
     const q = questions.find((x) => x.id === ans.questionId);
-    if (!q) throw new AppError('VALIDATION_FAILED', 400, 'Unknown question');
-    const data =
-      q.type === 'MCQ'
-        ? { optionId: ans.optionId ?? null, essayText: null }
-        : { optionId: null, essayText: ans.essayText ?? null };
-    if (q.type === 'MCQ' && data.optionId && !q.options.some((o) => o.id === data.optionId)) {
-      throw new AppError('VALIDATION_FAILED', 400, 'Unknown option');
-    }
-    await prisma.attemptAnswer.upsert({
-      where: { attemptId_questionId: { attemptId, questionId: q.id } },
-      create: { attemptId, questionId: q.id, ...data },
-      update: data,
-    });
+    if (!q) continue;
+    const optionId = q.type === 'MCQ' ? (ans.optionId ?? null) : null;
+    if (optionId && !q.options.some((o) => o.id === optionId)) continue;
+    rows.set(q.id, { id: crypto.randomUUID(), questionId: q.id, optionId, essayText: q.type === 'MCQ' ? null : (ans.essayText ?? null) });
   }
+  if (!rows.size) return;
+  await prisma.$executeRaw`
+    INSERT INTO "AttemptAnswer" ("id", "attemptId", "questionId", "optionId", "essayText")
+    SELECT t.id, ${attemptId}, t."questionId", t."optionId", t."essayText"
+    FROM json_to_recordset(${JSON.stringify([...rows.values()])}::json) AS t(id text, "questionId" text, "optionId" text, "essayText" text)
+    ON CONFLICT ("attemptId", "questionId") DO UPDATE SET "optionId" = EXCLUDED."optionId", "essayText" = EXCLUDED."essayText"`;
 }
 
 export async function saveAnswers(userId: string, attemptId: string, answers: AnswerInput[]) {

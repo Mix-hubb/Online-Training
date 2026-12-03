@@ -1,7 +1,7 @@
 // 2026-11-27: instructors sign up with documents, an admin approves them; instructors own their courses,
 // admins review them; owner revenue share; free preview lessons; public instructor profiles.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { anon, as, makeCourse, makeUser, prisma, resetDb, PASSWORD } from './helpers.js';
+import { anon, as, makeCourse, makePublishable, makeUser, prisma, resetDb, PASSWORD } from './helpers.js';
 import { markOrderPaid } from '../src/lib/order-paid.js';
 
 const pdf = Buffer.from('%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n').toString('base64');
@@ -91,6 +91,7 @@ describe('instructor-made courses', () => {
     // Sending for review needs a lesson.
     expect((await as(ins.id).post(`/instructor/courses/${c.id}/status`).send({ status: 'IN_REVIEW' })).status).toBe(400);
     expect((await as(ins.id).post(`/instructor/courses/${c.id}/lessons`).send({ title: 'L1' })).status).toBe(201);
+    await makePublishable(c.id);
     expect((await as(ins.id).post(`/instructor/courses/${c.id}/status`).send({ status: 'IN_REVIEW' })).status).toBe(200);
     const back = await as(admin.id).post(`/admin/courses/${c.id}/reject`).send({ reason: 'Add a final test' });
     expect(back.status).toBe(200);

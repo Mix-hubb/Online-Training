@@ -6,6 +6,8 @@ import PublicLayout from '@/layouts/PublicLayout.vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 import InstructorLayout from '@/layouts/InstructorLayout.vue';
 import PartnerLayout from '@/layouts/PartnerLayout.vue';
+import SupportBubble from '@/components/chat/SupportBubble.vue';
+import CookieBanner from '@/components/common/CookieBanner.vue';
 import { appError } from '@/utils/appErrors';
 
 const clearError = () => (appError.value = null);
@@ -30,6 +32,8 @@ const viewKey = (r: typeof route) => {
         <component :is="Component" :key="viewKey(r)" />
       </router-view>
     </component>
+    <SupportBubble />
+    <CookieBanner />
     <v-snackbar :model-value="!!appError" :key="appError?.at" color="error" timeout="6000" location="bottom" @update:model-value="(v: boolean) => !v && clearError()">
       {{ appError?.text }}
       <template #actions>

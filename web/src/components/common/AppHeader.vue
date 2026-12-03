@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Header: logo, Courses, My learning, Messages, bell, account menu; logged out: Log in + Sign up.
 // The way to the admin / instructor / partner area is in the account menu only (2026-11-24).
-import { ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useDisplay } from 'vuetify';
 import AccountMenu from './AccountMenu.vue';
@@ -26,7 +26,46 @@ function toInstructors() {
   el.focus({ preventScroll: true });
   void smoothScrollTo(el.getBoundingClientRect().top + window.scrollY - 88);
 }
+// "Courses" always goes to the top of the home page, also when the page is already open and scrolled down.
+function toCourses() {
+  drawer.value = false;
+  if (route.path === '/') void smoothScrollTo(0);
+  void router.push({ path: '/', state: { keepScroll: route.path === '/' } });
+}
 
+// The blue line follows the reader: on the home page it moves from Courses to Instructors with the scroll.
+const atInstructors = ref(false);
+let frame = 0;
+let grow: ResizeObserver | undefined; // the page also gets longer when its sections load, without a scroll
+function spy() {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => {
+    const el = route.path === '/' ? document.getElementById('instructors') : null;
+    atInstructors.value = !!el && el.getBoundingClientRect().top <= window.innerHeight * 0.4;
+  });
+}
+onMounted(() => {
+  window.addEventListener('scroll', spy, { passive: true });
+  window.addEventListener('resize', spy, { passive: true });
+  grow = new ResizeObserver(spy);
+  grow.observe(document.body);
+  spy();
+});
+onBeforeUnmount(() => {
+  cancelAnimationFrame(frame);
+  grow?.disconnect();
+  window.removeEventListener('scroll', spy);
+  window.removeEventListener('resize', spy);
+});
+watch(() => route.path, spy, { flush: 'post' });
+const section = computed(() => {
+  if (route.path === '/') return atInstructors.value ? 'instructors' : 'courses';
+  if (route.path.startsWith('/instructors/')) return 'instructors';
+  if (route.path.startsWith('/courses/')) return 'courses';
+  if (route.path.startsWith('/profile') || route.path.startsWith('/learn/')) return 'learning';
+  return route.path.startsWith('/messages') ? 'messages' : '';
+});
+const isActive = (s: string) => ({ class: { active: section.value === s }, 'aria-current': section.value === s ? ('true' as const) : undefined });
 </script>
 
 <template>
@@ -39,10 +78,10 @@ function toInstructors() {
       </router-link>
       <template v-if="mdAndUp">
         <nav aria-label="Main" class="d-flex align-center ga-6 main-nav">
-          <router-link to="/" exact-active-class="active">Courses</router-link>
-          <a href="/#instructors" @click.prevent="toInstructors">Instructors</a>
-          <router-link v-if="auth.user && auth.user.role !== 'PARTNER'" to="/profile" active-class="active">My learning</router-link>
-          <router-link v-if="auth.user && auth.user.role !== 'PARTNER'" to="/messages" active-class="active">Messages</router-link>
+          <a href="/" v-bind="isActive('courses')" @click.exact.prevent="toCourses">Courses</a>
+          <a href="/#instructors" v-bind="isActive('instructors')" @click.prevent="toInstructors">Instructors</a>
+          <router-link v-if="auth.user && auth.user.role !== 'PARTNER'" to="/profile" active-class="" exact-active-class="" v-bind="isActive('learning')">My learning</router-link>
+          <router-link v-if="auth.user && auth.user.role !== 'PARTNER'" to="/messages" active-class="" exact-active-class="" v-bind="isActive('messages')">Messages</router-link>
         </nav>
       </template>
       <v-spacer />
@@ -60,8 +99,8 @@ function toInstructors() {
   </v-app-bar>
   <v-navigation-drawer v-if="!mdAndUp" v-model="drawer" temporary color="surface-variant">
     <v-list nav>
-      <v-list-item to="/" title="Courses" prepend-icon="mdi-book-open-page-variant-outline" />
-      <v-list-item href="/#instructors" title="Instructors" prepend-icon="mdi-account-tie-outline" @click.prevent="toInstructors" />
+      <v-list-item href="/" title="Courses" :active="section === 'courses'" prepend-icon="mdi-book-open-page-variant-outline" @click.prevent="toCourses" />
+      <v-list-item href="/#instructors" title="Instructors" :active="section === 'instructors'" prepend-icon="mdi-account-tie-outline" @click.prevent="toInstructors" />
       <template v-if="auth.user && auth.user.role !== 'PARTNER'">
         <v-list-item to="/profile" title="My learning" prepend-icon="mdi-school-outline" />
         <v-list-item to="/messages" title="Messages" prepend-icon="mdi-message-outline" />

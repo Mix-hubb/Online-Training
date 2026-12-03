@@ -53,10 +53,8 @@ export async function markOrderPaid(orderId: string, info: PaidInfo = {}, outer?
       await notify(order.userId, `We received a second payment for "${order.course.title}". You only need to pay once: our team will check it.`, '/profile/orders', tx);
     } else {
       await onOrderPaid(tx, order);
-      // A transfer opened the course when the slip was uploaded; the others open it now.
-      const text =
-        order.provider === 'STRIPE' ? `Payment received. You can now start "${order.course.title}".` : `Your payment for "${order.course.title}" is confirmed. Thank you.`;
-      await notify(order.userId, text, `/learn/${order.course.slug}`, tx);
+      const what = order.provider === 'STRIPE' ? 'Payment received' : 'Your transfer is approved';
+      await notify(order.userId, `${what}. You can now start "${order.course.title}".`, `/learn/${order.course.slug}`, tx);
     }
     const to = await mailAddressOf(tx, order.userId);
     if (to) {

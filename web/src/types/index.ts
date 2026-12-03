@@ -52,6 +52,13 @@ export interface CourseCard {
   lessonCount: number;
   durationSec: number;
   instructors: { id: string; name: string; avatarUrl: string | null }[];
+  rating: Rating;
+}
+
+/** Average of the visible reviews (1 decimal); null without reviews. */
+export interface Rating {
+  average: number | null;
+  count: number;
 }
 
 export interface MethodOption {
@@ -69,7 +76,6 @@ export interface CourseDetail extends CourseCard {
   owner?: { id: string; name: string; avatarUrl: string | null; headline: string | null; public: boolean } | null;
   quiz: { questionCount: number; passPercent: number; timeLimitMin: number | null; maxAttempts: number } | null;
   paymentMethods: MethodOption[];
-  rating: { average: number | null; count: number };
   viewer: {
     enrolled: boolean;
     enrollmentStatus: 'IN_PROGRESS' | 'COMPLETED' | null;
@@ -83,6 +89,8 @@ export type LearningStatus = 'IN_PROGRESS' | 'READY_FOR_TEST' | 'WAITING_FOR_INS
 export interface MyCourse {
   enrollmentId: string;
   course: { id: string; slug: string; title: string; thumbnailUrl: string | null; status: CourseStatus };
+  /** Who a question about the course goes to. */
+  instructors?: { id: string; name: string; avatarUrl: string | null }[];
   status: LearningStatus;
   cycle: number;
   completedLessons: number;
@@ -216,7 +224,11 @@ export interface Order {
   /** USDT transfer: the network and wallet shown when the order was made. */
   payNetwork?: string | null;
   payAddress?: string | null;
-  course?: { title: string; slug: string; thumbnailUrl?: string | null };
+  course?: { title: string; slug: string; thumbnailUrl?: string | null; category?: string | null };
+  /** Newest transfer slip and what the team decided. */
+  slip?: { status: 'PENDING' | 'APPROVED' | 'REJECTED'; reason: string | null; createdAt: string; reviewedAt: string | null } | null;
+  /** In the order list: the course is open for the learner now. */
+  courseOpen?: boolean;
 }
 
 export interface UsdtWallet {
@@ -392,6 +404,8 @@ export interface InstructorCard {
   headline: string | null;
   expertise: string[];
   courseCount: number;
+  /** Over every course they teach. */
+  rating: Rating;
   /** Pinned by an admin on the landing page: listed first. */
   pinned: boolean;
 }
@@ -404,6 +418,7 @@ export interface PublicInstructor {
   expertise: string[];
   approvedAt: string | null;
   documents: InstructorDoc[];
+  rating: Rating;
   courses: CourseCard[];
 }
 

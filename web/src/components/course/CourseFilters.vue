@@ -1,5 +1,6 @@
 <script setup lang="ts">
 // Search + category, level, price selects, and a row of topic (tag) toggles (mockup).
+import OtSelect from '@/components/common/OtSelect.vue';
 import type { Taxon } from '@/types';
 import type { CourseQuery } from '@/api/catalog';
 
@@ -32,22 +33,15 @@ function set<K extends keyof CourseQuery>(k: K, v: CourseQuery[K]) {
       </div>
       <div class="f-sel wide">
         <label for="cf-cat" class="sr-only">Category</label>
-        <select id="cf-cat" :value="model.category ?? ''" class="ot-select" @change="set('category', ($event.target as HTMLSelectElement).value)">
-          <option value="">All categories</option>
-          <option v-for="c in categories" :key="c.id" :value="c.slug">{{ c.name }}</option>
-        </select>
+        <OtSelect id="cf-cat" :model-value="model.category ?? ''" @update:model-value="set('category', $event)" :items="[{ value: '', title: 'All categories' }, ...categories.map((c) => ({ value: c.slug, title: c.name }))]" />
       </div>
       <div class="f-sel">
         <label for="cf-lvl" class="sr-only">Level</label>
-        <select id="cf-lvl" :value="model.level ?? ''" class="ot-select" @change="set('level', ($event.target as HTMLSelectElement).value)">
-          <option v-for="l in levels" :key="l.value" :value="l.value">{{ l.title }}</option>
-        </select>
+        <OtSelect id="cf-lvl" :model-value="model.level ?? ''" @update:model-value="set('level', $event)" :items="levels" />
       </div>
       <div class="f-sel">
         <label for="cf-price" class="sr-only">Price</label>
-        <select id="cf-price" :value="model.price ?? ''" class="ot-select" @change="set('price', ($event.target as HTMLSelectElement).value as CourseQuery['price'])">
-          <option v-for="p in prices" :key="p.value" :value="p.value">{{ p.title }}</option>
-        </select>
+        <OtSelect id="cf-price" :model-value="model.price ?? ''" @update:model-value="set('price', $event as CourseQuery['price'])" :items="prices" />
       </div>
     </div>
     <div v-if="tags.length" class="d-flex flex-wrap align-center ga-2" role="group" aria-label="Topics">
@@ -95,8 +89,7 @@ function set<K extends keyof CourseQuery>(k: K, v: CourseQuery[K]) {
 .f-sel.wide {
   flex-basis: 160px;
 }
-.ot-input,
-.ot-select {
+.filter-row :deep(.ot-input) {
   width: 100%;
   height: 46px;
 }

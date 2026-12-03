@@ -6,7 +6,7 @@
 //   and a new checkout makes a new order at today's price.
 //   POST /courses/:id/checkout/usdt             -> Order AWAITING_SLIP (USD price = USDT to send), reused if one is open
 //   POST /orders/:id/slip  { file, txHash? }    (one image <= 5 MB, private storage; txHash for USDT only)
-//     The course opens at once (2026-12-03). An admin checks the money later: only then is the order PAID and shared out.
+//     The course stays closed until an admin approves the slip (order PAID, enrolled, shares recorded).
 //   GET  /orders/:id/slips                      (own slips + short-lived links)
 //   POST /orders/:id/cancel                     (own transfer with no slip under review -> FAILED; pick another method)
 import { Router } from 'express';
@@ -22,10 +22,9 @@ import { storage } from '../../providers/storage/index.js';
 import { loadPurchasable, orderView } from './orders.service.js';
 import { TRANSFER_TTL_MS, assertNoSlipUnderReview, closeExpired, closeStripeSessions, isExpired, openTransfer } from './open-orders.js';
 import { resolveMethod } from './checkout-methods.js';
-import { usdtWallet } from './usdt-wallet.js';
-import { ensureEnrollment } from '../learning/enrollment.service.js';
+import { transferAmount, transferPage, usdtWallet } from './usdt-wallet.js';
 import { lockPurchase } from '../learning/suspend.service.js';
-import { notify } from '../../lib/notify.js';
+import { notify, notifyAdmins } from '../../lib/notify.js';
 
 export const bankTransferRouter = Router();
 const auth = [requireAuth, requireLearner];
@@ -152,8 +151,8 @@ bankTransferRouter.post(
       const created = await tx.paymentSlip.create({
         data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length, txHash: order.method === 'usdt' && txHash ? txHash : null },
       });
-      await ensureEnrollment(order.userId, order.courseId, tx);
-      await notify(order.userId, `We received your slip. You can now start "${order.course.title}". We will check the payment later.`, `/learn/${order.course.slug}`, tx);
+      await notify(order.userId, `We received your slip for "${order.course.title}". You can start the course after our team approves the payment.`, transferPage(order), tx);
+      await notifyAdmins(`New payment slip to check: ${transferAmount(order)} for "${order.course.title}".`, '/admin/payments/review', tx);
       return created;
     });
     void closeStripeSessions(order.userId, order.courseId);

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { prisma, type Tx } from '../../db.js';
 import { h } from '../../lib/async.js';
 import { AppError } from '../../lib/errors.js';
-import { body } from '../../lib/validate.js';
+import { body, httpUrl } from '../../lib/validate.js';
 import { writeAudit } from '../../lib/audit.js';
 import { video, allowedRenditions } from '../../providers/video/index.js';
 import { assertCourse, courseIdOfLesson } from '../courses/access.js';
@@ -22,7 +22,7 @@ export const lessonsAdminRouter = Router();
 const lessonFields = z.object({
   title: z.string().trim().min(1).max(150),
   description: z.string().max(5000).nullable().optional(),
-  attachmentUrls: z.array(z.string().url()).max(10).optional(),
+  attachmentUrls: z.array(httpUrl).max(10).optional(),
   durationSec: z.number().int().min(0).optional(),
   isFreePreview: z.boolean().optional(),
 });

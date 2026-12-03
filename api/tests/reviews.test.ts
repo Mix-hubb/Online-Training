@@ -155,4 +155,33 @@ describe('course reviews', () => {
     expect((await as(u.id).delete(`/me/courses/${c.id}/review`)).status).toBe(204);
     expect(await prisma.courseReview.count()).toBe(0);
   });
+
+  it('cards show the course average; an instructor has the average of every review on all their courses', async () => {
+    const ins = await makeUser('INSTRUCTOR');
+    const [a, b, draft, other] = [await makeCourse(), await makeCourse(), await makeCourse({ status: 'DRAFT' }), await makeCourse()];
+    await prisma.courseInstructor.createMany({ data: [a, b, draft].map((c) => ({ courseId: c.id, userId: ins.id })) });
+    const review = async (courseId: string, rating: number, status: 'VISIBLE' | 'HIDDEN' = 'VISIBLE') =>
+      prisma.courseReview.create({ data: { courseId, userId: (await makeUser()).id, rating, body: `Rated ${rating}`, status } });
+    await review(a.id, 5);
+    await review(a.id, 4);
+    await review(b.id, 2);
+    await review(b.id, 1, 'HIDDEN');
+    await review(draft.id, 1);
+    await review(other.id, 1);
+
+    const cards = (await anon().get('/courses')).body.items as { id: string; rating: unknown }[];
+    expect(cards.find((c) => c.id === a.id)!.rating).toEqual({ average: 4.5, count: 2 });
+    expect(cards.find((c) => c.id === b.id)!.rating).toEqual({ average: 2, count: 1 });
+
+    const rating = { average: 3.7, count: 3 }; // (5 + 4 + 2) / 3
+    expect((await anon().get('/instructors')).body.items[0].rating).toEqual(rating);
+    const profile = (await anon().get(`/instructors/${ins.id}`)).body;
+    expect(profile.rating).toEqual(rating);
+    expect(profile.courses[0].rating.count).toBeGreaterThan(0);
+
+    const list = (await anon().get(`/instructors/${ins.id}/reviews?pageSize=2`)).body;
+    expect(list).toMatchObject({ total: 3, pages: 2, summary: rating });
+    expect(list.items[0].course.slug).toBe(b.slug);
+    expect((await anon().get(`/instructors/${(await makeUser()).id}/reviews`)).status).toBe(404);
+  });
 });
