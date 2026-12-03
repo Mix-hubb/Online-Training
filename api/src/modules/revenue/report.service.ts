@@ -45,7 +45,7 @@ export async function revenueRows(q: ReportQuery, limit?: number) {
     where: whereOf(q),
     orderBy: { createdAt: 'desc' },
     take: limit,
-    include: { partner: { select: { id: true, name: true } }, payout: { select: { id: true, paidAt: true, reference: true } } },
+    include: { partner: { select: { id: true, name: true } }, payout: { select: { id: true, paidAt: true, reference: true } }, order: { select: { amountMinor: true } } },
   });
   const courseIds = [...new Set(rows.map((r) => r.courseId))];
   const courses = await prisma.course.findMany({ where: { id: { in: courseIds } }, select: { id: true, title: true } });
@@ -59,6 +59,9 @@ export async function revenueRows(q: ReportQuery, limit?: number) {
     courseTitle: title.get(r.courseId) ?? '(deleted course)',
     orderRef: r.orderId.slice(-8).toUpperCase(),
     currency: r.currency,
+    /** What the learner paid. */
+    orderMinor: r.order.amountMinor,
+    /** What the percent is taken from: the whole sale (instructors) or what is left after them (co-investors). */
     baseMinor: r.baseMinor,
     percentBp: r.percentBp,
     amountMinor: r.amountMinor,
@@ -110,12 +113,13 @@ export async function summary(q: ReportQuery) {
   return out;
 }
 
-/** Outstanding (UNPAID) per partner per currency. */
+/** Outstanding (UNPAID) per partner per currency. upTo: newest entry counted, sent back with "Mark as paid". */
 export async function balances() {
   const groups = await prisma.revenueEntry.groupBy({
     by: ['partnerId', 'currency'],
     where: { status: 'UNPAID' },
     _sum: { amountMinor: true },
+    _max: { createdAt: true },
     _count: true,
   });
   const partners = await prisma.partner.findMany({ select: { id: true, name: true } });
@@ -126,6 +130,7 @@ export async function balances() {
     currency: g.currency,
     outstandingMinor: g._sum.amountMinor ?? 0,
     entries: g._count,
+    upTo: g._max.createdAt,
   }));
 }
 
@@ -137,7 +142,7 @@ const csvCell = (v: unknown) => {
 };
 
 export function toCsv(rows: Awaited<ReturnType<typeof revenueRows>>, opts: { includePartner: boolean }) {
-  const head = ['date', ...(opts.includePartner ? ['partner'] : []), 'course', 'order', 'currency', 'order_amount', 'share_percent', 'share_amount', 'status'];
+  const head = ['date', ...(opts.includePartner ? ['partner'] : []), 'course', 'order', 'currency', 'order_amount', 'share_base', 'share_percent', 'share_amount', 'status'];
   const lines = rows.map((r) =>
     [
       r.date.toISOString(),
@@ -145,6 +150,7 @@ export function toCsv(rows: Awaited<ReturnType<typeof revenueRows>>, opts: { inc
       r.courseTitle,
       r.orderRef,
       r.currency.toUpperCase(),
+      (r.orderMinor / 100).toFixed(2),
       (r.baseMinor / 100).toFixed(2),
       (r.percentBp / 100).toFixed(2),
       (r.amountMinor / 100).toFixed(2),

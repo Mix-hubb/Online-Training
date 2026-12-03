@@ -88,6 +88,7 @@ async function run(fn: () => Promise<unknown>) {
             <dt>Uploaded</dt>
             <dd>{{ dateTime(cur.createdAt) }}</dd>
           </dl>
+          <div v-if="cur.alreadyPaid && cur.status === 'PENDING'" class="callout warning" role="status">This learner already paid for this course with another order. Approving records a second payment that you need to return.</div>
           <div v-if="cur.reason" class="callout danger">Reason: {{ cur.reason }}</div>
           <template v-if="cur.status === 'PENDING'">
             <div>

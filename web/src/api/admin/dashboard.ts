@@ -1,4 +1,5 @@
 // API: admin dashboard.
+import { TZ } from '@/utils/period';
 import { get } from '../client';
 
 export interface Dashboard {
@@ -14,4 +15,4 @@ export interface Dashboard {
   instructorsWaiting: number;
   recentOrders: { id: string; paidAt: string; status: string; amountMinor: number; currency: string; method: string | null; user: { name: string; email: string }; course: string }[];
 }
-export const dashboard = () => get<Dashboard>('/admin/dashboard');
+export const dashboard = () => get<Dashboard>('/admin/dashboard', { tz: TZ });

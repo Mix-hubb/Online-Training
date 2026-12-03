@@ -5,6 +5,7 @@ import { config } from '../../config.js';
 import { AppError } from '../../lib/errors.js';
 import { markOrderPaid } from '../../lib/order-paid.js';
 import { resolveMethod, STRIPE_MIN, type PayCurrency, type PayMethod } from './checkout-methods.js';
+import { assertNoSlipUnderReview, closeStripeSessions, isExpired } from './open-orders.js';
 import { stripe } from './stripe.js';
 import { isHidden } from '../courses/access.js';
 
@@ -30,6 +31,7 @@ export function orderView(o: Order & { course?: { title: string; slug: string } 
     createdAt: o.createdAt,
     paidAt: o.paidAt,
     expiresAt: o.expiresAt,
+    expired: isExpired(o),
     payNetwork: o.payNetwork,
     payAddress: o.payAddress,
     course: o.course ? { title: o.course.title, slug: o.course.slug } : undefined,
@@ -48,6 +50,9 @@ export async function startCheckout(user: User, courseId: string, method: PayMet
   if (option.amountMinor < STRIPE_MIN[currency]) {
     throw new AppError('PAYMENT_METHOD_UNAVAILABLE', 400, 'This price is below the smallest card or PromptPay payment. Choose another payment method.');
   }
+  await assertNoSlipUnderReview(user.id, courseId);
+  // An older Stripe page for the same course (another tab, another method) must not be paid as well.
+  await closeStripeSessions(user.id, courseId);
   const order = await prisma.order.create({
     data: { userId: user.id, courseId, amountMinor: option.amountMinor, currency, provider: 'STRIPE', method },
   });

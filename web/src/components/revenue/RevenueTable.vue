@@ -29,8 +29,8 @@ defineProps<{ rows: RevenueRow[]; showPartner?: boolean }>();
           <td v-if="showPartner" class="font-weight-medium">{{ r.partnerName }}</td>
           <td>{{ r.courseTitle }}</td>
           <td class="mono text-caption text-no-wrap">{{ r.orderRef }}</td>
-          <td class="text-right text-no-wrap">{{ money(r.baseMinor, r.currency) }}</td>
-          <td class="text-right">{{ percentBp(r.percentBp) }}</td>
+          <td class="text-right text-no-wrap">{{ money(r.orderMinor, r.currency) }}</td>
+          <td class="text-right">{{ percentBp(r.percentBp) }}<div v-if="r.baseMinor !== r.orderMinor" class="text-caption text-muted text-no-wrap">of {{ money(r.baseMinor, r.currency) }}</div></td>
           <td class="text-right text-no-wrap font-weight-bold" :style="r.amountMinor < 0 ? 'color: var(--ot-danger)' : ''">{{ money(r.amountMinor, r.currency) }}</td>
           <td><StatusPill :label="r.status === 'PAID' ? 'Paid out' : 'Unpaid'" :tone="r.status === 'PAID' ? 'success' : 'warning'" /></td>
         </tr>

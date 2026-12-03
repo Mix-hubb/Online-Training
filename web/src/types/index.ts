@@ -211,6 +211,8 @@ export interface Order {
   createdAt: string;
   paidAt: string | null;
   expiresAt: string | null;
+  /** Transfer whose time to send a slip is over. */
+  expired?: boolean;
   /** USDT transfer: the network and wallet shown when the order was made. */
   payNetwork?: string | null;
   payAddress?: string | null;
@@ -321,6 +323,9 @@ export interface RevenueRow {
   courseTitle: string;
   orderRef: string;
   currency: string;
+  /** What the learner paid. */
+  orderMinor: number;
+  /** What the percent is taken from: the sale, or (co-investors) what is left after the instructor shares. */
   baseMinor: number;
   percentBp: number;
   amountMinor: number;

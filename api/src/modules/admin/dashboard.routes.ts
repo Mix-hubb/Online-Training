@@ -1,24 +1,40 @@
 // Admin dashboard.
-//   GET /admin/dashboard  (published courses, learners, sales this month per currency, grading queue, slips,
+//   GET /admin/dashboard?tz  (published courses, learners, sales this month per currency, grading queue, slips,
 //   instructor applications waiting, recent orders)
 import { Router } from 'express';
 import { prisma } from '../../db.js';
 import { h } from '../../lib/async.js';
+import { query } from '../../lib/validate.js';
+import { reportQuery } from '../revenue/report.service.js';
 
 export const dashboardRouter = Router();
 
+/**
+ * Paid orders of this calendar month in the admin's time zone, per currency. A second payment of the same learner for
+ * the same course is left out: it goes back to the learner (lib/order-paid.ts).
+ */
+const salesThisMonth = (tz: string) => prisma.$queryRaw<{ currency: string; amountMinor: bigint; orders: number }[]>`
+  SELECT o."currency", SUM(o."amountMinor") AS "amountMinor", COUNT(*)::int AS "orders"
+  FROM "Order" o
+  WHERE o."status" = 'PAID'
+    AND o."paidAt" >= (date_trunc('month', now() AT TIME ZONE ${tz}) AT TIME ZONE ${tz}) AT TIME ZONE 'UTC'
+    AND NOT EXISTS (
+      SELECT 1 FROM "Order" e
+      WHERE e."userId" = o."userId" AND e."courseId" = o."courseId" AND e."status" = 'PAID'
+        AND (e."paidAt", e."id") < (o."paidAt", o."id"))
+  GROUP BY 1
+  ORDER BY 1`;
+
 dashboardRouter.get(
   '/dashboard',
-  h(async (_req, res) => {
-    const monthStart = new Date();
-    monthStart.setDate(1);
-    monthStart.setHours(0, 0, 0, 0);
+  h(async (req, res) => {
+    const { tz = 'UTC' } = query(req, reportQuery.pick({ tz: true }));
     const [published, drafts, learners, enrollments, sales, grading, slips, openSupport, instructorsWaiting, recent] = await Promise.all([
       prisma.course.count({ where: { status: 'PUBLISHED' } }),
       prisma.course.count({ where: { status: 'DRAFT' } }),
       prisma.user.count({ where: { role: 'USER' } }),
       prisma.enrollment.count(),
-      prisma.order.groupBy({ by: ['currency'], where: { status: 'PAID', paidAt: { gte: monthStart } }, _sum: { amountMinor: true }, _count: true }),
+      salesThisMonth(tz),
       prisma.quizAttempt.count({ where: { status: 'PENDING_REVIEW' } }),
       prisma.paymentSlip.count({ where: { status: 'PENDING' } }),
       prisma.supportThread.count({ where: { type: 'SUPPORT', status: 'OPEN' } }),
@@ -35,7 +51,7 @@ dashboardRouter.get(
       draftCourses: drafts,
       learners,
       enrollments,
-      salesThisMonth: sales.map((s) => ({ currency: s.currency, amountMinor: s._sum.amountMinor ?? 0, orders: s._count })),
+      salesThisMonth: sales.map((s) => ({ currency: s.currency, amountMinor: Number(s.amountMinor), orders: s.orders })),
       gradingWaiting: grading,
       slipsWaiting: slips,
       openSupport,

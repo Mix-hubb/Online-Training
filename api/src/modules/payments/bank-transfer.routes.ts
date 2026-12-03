@@ -2,6 +2,8 @@
 //   GET  /payments/bank-details                 (LandingSection "bank"; [placeholders] until the owner provides them)
 //   GET  /payments/usdt-wallet                  (network + address, 404 when the admin has not set one)
 //   POST /courses/:id/checkout/bank-transfer    -> Order AWAITING_SLIP (THB), reused if one is open
+//   An open order keeps its price for 7 days (expiresAt; a rejected slip gives 7 more). After that a slip is refused
+//   and a new checkout makes a new order at today's price.
 //   POST /courses/:id/checkout/usdt             -> Order AWAITING_SLIP (USD price = USDT to send), reused if one is open
 //   POST /orders/:id/slip  { file, txHash? }    (one image <= 5 MB, private storage; txHash for USDT only)
 //   GET  /orders/:id/slips                      (own slips + short-lived links)
@@ -17,6 +19,7 @@ import { optimizeImage } from '../../lib/images.js';
 import { requireAuth, requireLearner } from '../../middleware/auth.js';
 import { storage } from '../../providers/storage/index.js';
 import { loadPurchasable, orderView } from './orders.service.js';
+import { TRANSFER_TTL_MS, assertNoSlipUnderReview, closeExpired, closeStripeSessions, isExpired, openTransfer } from './open-orders.js';
 import { resolveMethod } from './checkout-methods.js';
 import { usdtWallet } from './usdt-wallet.js';
 
@@ -47,10 +50,8 @@ bankTransferRouter.post(
     const user = req.user!;
     const course = await loadPurchasable(req.params.id, user.id);
     const option = resolveMethod(course, 'bank', 'thb');
-    const open = await prisma.order.findFirst({
-      where: { userId: user.id, courseId: course.id, provider: 'BANK_TRANSFER', status: 'AWAITING_SLIP' },
-      orderBy: { createdAt: 'desc' },
-    });
+    await assertNoSlipUnderReview(user.id, course.id, 'bank');
+    const open = await openTransfer(user.id, course.id, 'bank');
     const order =
       open ??
       (await prisma.order.create({
@@ -62,7 +63,7 @@ bankTransferRouter.post(
           provider: 'BANK_TRANSFER',
           method: 'bank',
           status: 'AWAITING_SLIP',
-          expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+          expiresAt: new Date(Date.now() + TRANSFER_TTL_MS),
         },
       }));
     res.status(open ? 200 : 201).json({ order: orderView(order), bank: await bankDetails() });
@@ -87,10 +88,8 @@ bankTransferRouter.post(
     const course = await loadPurchasable(req.params.id, user.id);
     const wallet = await usdtWallet();
     const option = resolveMethod(course, 'usdt', 'usd', { usdt: wallet !== null });
-    const open = await prisma.order.findFirst({
-      where: { userId: user.id, courseId: course.id, provider: 'CRYPTO', method: 'usdt', status: 'AWAITING_SLIP' },
-      orderBy: { createdAt: 'desc' },
-    });
+    await assertNoSlipUnderReview(user.id, course.id, 'usdt');
+    const open = await openTransfer(user.id, course.id, 'usdt');
     const order =
       open ??
       (await prisma.order.create({
@@ -104,7 +103,7 @@ bankTransferRouter.post(
           status: 'AWAITING_SLIP',
           payNetwork: wallet!.network,
           payAddress: wallet!.address,
-          expiresAt: new Date(Date.now() + 7 * 24 * 3600 * 1000),
+          expiresAt: new Date(Date.now() + TRANSFER_TTL_MS),
         },
       }));
     res.status(open ? 200 : 201).json({ order: orderView(order), wallet });
@@ -130,12 +129,18 @@ bankTransferRouter.post(
     if (order.slips.some((s) => s.status === 'PENDING')) {
       throw new AppError('VALIDATION_FAILED', 409, 'A slip is already waiting for review');
     }
+    if (isExpired(order)) {
+      await closeExpired(order.id);
+      throw new AppError('VALIDATION_FAILED', 409, 'This order has expired. Start again from the course page. If you already sent the money, upload the same slip to the new order.');
+    }
+    await assertNoSlipUnderReview(order.userId, order.courseId);
     const img = await optimizeImage(decodeImage(file), 'slip');
     const key = privateKey(`slips/${order.id}`, img.ext);
     await storage.putPrivate(key, img.buffer, img.mime);
     const slip = await prisma.paymentSlip.create({
       data: { orderId: order.id, storageKey: key, mime: img.mime, sizeBytes: img.buffer.length, txHash: order.method === 'usdt' && txHash ? txHash : null },
     });
+    void closeStripeSessions(order.userId, order.courseId);
     res.status(201).json({ id: slip.id, status: slip.status, txHash: slip.txHash, createdAt: slip.createdAt });
   }),
 );

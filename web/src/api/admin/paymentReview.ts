@@ -9,6 +9,8 @@ export interface SlipRow {
   createdAt: string;
   reviewedAt: string | null;
   url: string;
+  /** The learner already paid for this course with another order. */
+  alreadyPaid: boolean;
   order: {
     id: string;
     status: string;

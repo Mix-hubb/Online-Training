@@ -27,7 +27,8 @@ export function stripPartner<T extends { partnerId: string; partnerName: string 
 /**
  * Totals per currency, the partner's current share, and the courses its entries come from (for the filter).
  * sharePercentBp = co-investor share of what is left after instructor shares.
- * courseShares = for an instructor, the current share of each assigned course (empty for co-investors).
+ * courseShares = for an instructor, the share a sale of each assigned course pays them now (empty for co-investors): their own
+ * percent on a course they own, nothing on a course another instructor owns, else the percent set for that course.
  */
 export async function partnerSummary(partnerId: string, q: ReturnType<typeof ownQuery>) {
   const [partner, courseIds] = await Promise.all([
@@ -37,10 +38,13 @@ export async function partnerSummary(partnerId: string, q: ReturnType<typeof own
   const assigned = partner.userId
     ? await prisma.courseInstructor.findMany({
         where: { userId: partner.userId },
-        select: { sharePercentBp: true, course: { select: { id: true, title: true, slug: true } } },
+        select: { sharePercentBp: true, course: { select: { id: true, title: true, slug: true, ownerId: true } } },
         orderBy: { course: { title: 'asc' } },
       })
     : [];
+  const ownShareBp = partner.userId
+    ? ((await prisma.instructorProfile.findUnique({ where: { userId: partner.userId }, select: { sharePercentBp: true } }))?.sharePercentBp ?? 0)
+    : 0;
   const ids = new Set([...courseIds.map((c) => c.courseId), ...assigned.map((a) => a.course.id)]);
   const courses = await prisma.course.findMany({
     where: { id: { in: [...ids] } },
@@ -52,7 +56,10 @@ export async function partnerSummary(partnerId: string, q: ReturnType<typeof own
     daily: await daily(q),
     entries: await countRows(q),
     sharePercentBp: partner.sharePercentBp,
-    courseShares: assigned.map((a) => ({ ...a.course, sharePercentBp: a.sharePercentBp })),
+    courseShares: assigned.map(({ sharePercentBp, course: { ownerId, ...c } }) => ({
+      ...c,
+      sharePercentBp: !ownerId ? sharePercentBp : ownerId === partner.userId ? ownShareBp : 0,
+    })),
     courses,
   };
 }

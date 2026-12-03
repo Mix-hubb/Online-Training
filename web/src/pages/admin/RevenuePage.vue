@@ -29,7 +29,7 @@ const balances = ref<Awaited<ReturnType<typeof api.balances>>>([]);
 const payouts = ref<Payout[]>([]);
 const partners = ref<partnersApi.PartnerRow[]>([]);
 const courses = ref<coursesApi.AdminCourseRow[]>([]);
-const pay = ref<{ partnerId: string; partnerName: string; currency: string; amount: number; reference: string; note: string } | null>(null);
+const pay = ref<{ partnerId: string; partnerName: string; currency: string; amount: number; upTo: string; reference: string; note: string } | null>(null);
 const slip = ref<File | null>(null);
 const attaching = ref<string | null>(null);
 const slipTooBig = (f: File) => f.size > api.SLIP_MAX_MB * 1024 * 1024;
@@ -81,7 +81,7 @@ async function markPaid() {
   if (slip.value && slipTooBig(slip.value)) return void (err.value = `The slip is larger than ${api.SLIP_MAX_MB} MB.`);
   busy.value = true;
   try {
-    const payout = await api.markPaid({ partnerId: p.partnerId, currency: p.currency, reference: p.reference || undefined, note: p.note || undefined });
+    const payout = await api.markPaid({ partnerId: p.partnerId, currency: p.currency, amountMinor: p.amount, upTo: p.upTo, reference: p.reference || undefined, note: p.note || undefined });
     pay.value = null;
     if (slip.value) {
       try {
@@ -158,7 +158,7 @@ async function attach(p: Payout, f: File) {
           <tr v-for="b in balances" :key="b.partnerId + b.currency">
             <td>{{ b.partnerName }}</td><td>{{ b.currency.toUpperCase() }}</td><td>{{ b.entries }}</td>
             <td class="text-right font-weight-bold">{{ money(b.outstandingMinor, b.currency) }}</td>
-            <td class="text-right"><v-btn size="small" color="primary" :disabled="b.outstandingMinor <= 0" @click="pay = { partnerId: b.partnerId, partnerName: b.partnerName, currency: b.currency, amount: b.outstandingMinor, reference: '', note: '' }">Mark as paid</v-btn></td>
+            <td class="text-right"><v-btn size="small" color="primary" :disabled="b.outstandingMinor <= 0" @click="pay = { partnerId: b.partnerId, partnerName: b.partnerName, currency: b.currency, amount: b.outstandingMinor, upTo: b.upTo, reference: '', note: '' }">Mark as paid</v-btn></td>
           </tr>
         </tbody>
       </table>
@@ -170,7 +170,7 @@ async function attach(p: Payout, f: File) {
         <v-card-title>Mark as paid</v-card-title>
         <v-card-text>
           <div v-if="err" class="callout danger mb-3" role="alert">{{ err }}</div>
-          <p class="text-body-2 mb-4">Record that you transferred <b>{{ money(pay.amount, pay.currency) }}</b> to {{ pay.partnerName }}. All unpaid {{ pay.currency.toUpperCase() }} entries are linked to this payout. This does not move money; make the transfer in your bank first.</p>
+          <p class="text-body-2 mb-4">Record that you transferred <b>{{ money(pay.amount, pay.currency) }}</b> to {{ pay.partnerName }}. The unpaid {{ pay.currency.toUpperCase() }} entries in this balance are linked to this payout; sales made since you opened this page stay unpaid for the next one. This does not move money; make the transfer in your bank first.</p>
           <section class="mb-4 d-flex flex-column ga-2" aria-labelledby="wire-h">
             <h3 id="wire-h" class="text-subtitle-2 ma-0">Wire transfer details</h3>
             <v-skeleton-loader v-if="payTo === undefined && !payToErr" type="list-item-two-line" color="surface" />

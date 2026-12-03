@@ -43,7 +43,7 @@ export function periodDays(p: Period): { start: Date; end: Date } | null {
   return a <= b ? { start: a, end: b } : { start: b, end: a };
 }
 
-const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** { from, to } instants for the API (empty when the period is incomplete), plus the viewer's time zone for per-day totals. */
 export function periodQuery(p: Period): { from: string; to: string; tz: string } {

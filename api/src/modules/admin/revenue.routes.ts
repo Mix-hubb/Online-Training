@@ -2,7 +2,7 @@
 //   GET  /admin/revenue?from&to&course&partner&currency&status  -> { summary, rows }
 //   GET  /admin/revenue.csv
 //   GET  /admin/revenue/balances
-//   POST /admin/revenue/payouts  { partnerId, currency, reference?, note?, periodFrom?, periodTo? }  (Mark as paid)
+//   POST /admin/revenue/payouts  { partnerId, currency, reference?, note?, periodFrom?, periodTo?, upTo?, amountMinor? }  (Mark as paid)
 //   GET  /admin/revenue/payouts?partner        (each with slipUrl: short-lived link, or null)
 //   POST /admin/revenue/payouts/:id/slip  { file }  attach or replace the transfer slip (PDF/JPG/PNG/WebP, 5 MB)
 import { Router } from 'express';
@@ -54,6 +54,8 @@ revenueAdminRouter.post(
         periodFrom: z.coerce.date().optional(),
         periodTo: z.coerce.date().optional(),
         paidAt: z.coerce.date().optional(),
+        upTo: z.coerce.date().optional(),
+        amountMinor: z.number().int().positive().optional(),
       }),
     );
     res.status(201).json(await markAsPaid(input, req.user!.id));
