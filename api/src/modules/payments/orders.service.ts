@@ -19,7 +19,7 @@ export async function loadPurchasable(courseId: string, userId: string): Promise
   return course;
 }
 
-export function orderView(o: Order & { course?: { title: string; slug: string } | null }) {
+export function orderView(o: Order & { course?: { title: string; slug: string; thumbnailUrl: string | null } | null }) {
   return {
     id: o.id,
     status: o.status,
@@ -34,7 +34,7 @@ export function orderView(o: Order & { course?: { title: string; slug: string } 
     expired: isExpired(o),
     payNetwork: o.payNetwork,
     payAddress: o.payAddress,
-    course: o.course ? { title: o.course.title, slug: o.course.slug } : undefined,
+    course: o.course ? { title: o.course.title, slug: o.course.slug, thumbnailUrl: o.course.thumbnailUrl } : undefined,
   };
 }
 
