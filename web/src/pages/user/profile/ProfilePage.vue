@@ -23,6 +23,8 @@ const certs = ref<Awaited<ReturnType<typeof certApi.mine>> | null>(null);
 type Tab = 'active' | 'done' | 'certs';
 const tab = ref<Tab>('active');
 const notesOpen = ref(false);
+// Certificate pictures (2026-12-07): load state per certificate, so a broken picture shows a fallback.
+const picture = ref<Record<string, 'ok' | 'failed'>>({});
 const active = computed(() => (courses.value ?? []).filter((c) => c.status !== 'COMPLETED'));
 const completed = computed(() => (courses.value ?? []).filter((c) => c.status === 'COMPLETED'));
 const shown = computed(() => (tab.value === 'done' ? completed.value : active.value));
@@ -107,8 +109,22 @@ const action: Record<LearningStatus, string> = {
           <EmptyState v-if="certs && !certs.length" class="panel" icon="mdi-certificate-outline" title="No certificates yet" text="Pass a course's final test to earn one." />
           <div v-else class="certs">
             <div v-for="c in certs ?? []" :key="c.id" class="panel cert pa-5 d-flex flex-column ga-2">
-              <span class="icon-tile hl mb-1"><v-icon icon="mdi-certificate-outline" /></span>
-              <div class="text-caption text-muted mono">{{ c.number }}</div>
+              <!-- The real certificate (same picture as the public page), in place of the icon. Click to open it there. -->
+              <router-link :to="`/certificates/${c.number}`" class="paper mb-1" :class="{ wait: picture[c.id] !== 'ok' }" :title="`Open certificate ${c.number}`">
+                <span v-if="picture[c.id] === 'failed'" class="paper-fail"><v-icon icon="mdi-certificate-outline" size="32" /></span>
+                <img
+                  v-else
+                  :src="certApi.imageUrl(c.number)"
+                  :alt="`Certificate ${c.number}: ${c.course.title}`"
+                  width="1682"
+                  height="1190"
+                  loading="lazy"
+                  @load="picture[c.id] = 'ok'"
+                  @error="picture[c.id] = 'failed'"
+                />
+              </router-link>
+              <!-- Certificate number: admins only (2026-12-07). Learners see it printed on the certificate. -->
+              <div v-if="auth.user?.role === 'ADMIN'" class="text-caption text-muted mono">{{ c.number }}</div>
               <div class="font-weight-bold">{{ c.course.title }}</div>
               <div class="text-caption text-muted">Issued {{ date(c.issuedAt) }}</div>
               <div class="d-flex flex-wrap ga-2 mt-2">
@@ -298,6 +314,41 @@ const action: Record<LearningStatus, string> = {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
   gap: 16px;
+}
+/* The certificate picture inside the card: same paper look as the public page. */
+.paper {
+  display: block;
+  aspect-ratio: 1682 / 1190;
+  border: 1px solid var(--ot-border);
+  border-radius: var(--ot-radius-control);
+  background: var(--ot-raised);
+  overflow: hidden;
+  transition: box-shadow var(--ot-transition);
+}
+.paper:hover {
+  box-shadow: var(--ot-shadow-card);
+}
+.paper:focus-visible {
+  outline: 3px solid var(--ot-accent);
+  outline-offset: 2px;
+}
+.paper img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.paper.wait img {
+  opacity: 0;
+}
+.paper-fail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--ot-muted);
 }
 @media (max-width: 600px) {
   .profile {

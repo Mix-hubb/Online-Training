@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { PUBLIC_CACHE } from '../src/lib/cache.js';
+import { randomCertNumber } from '../src/modules/certificates/certificates.service.js';
 import { anon, as, completeAllLessons, enroll, makeCourse, makeUser, optionIds, resetDb } from './helpers.js';
 
 describe('answer review rule', () => {
@@ -44,10 +45,10 @@ describe('answer review rule', () => {
     expect(view.body.review[0].correctOptionId).toBeTruthy();
   });
 
-  it('pass issues a certificate with OT-YYYY-NNNNNN', async () => {
+  it('pass issues a certificate with a random number OT-YYYY-XXXXX-XXXXX', async () => {
     const { u } = await attempt('right');
     const certs = await as(u.id).get('/me/certificates');
-    expect(certs.body[0].number).toMatch(/^OT-\d{4}-\d{6}$/);
+    expect(certs.body[0].number).toMatch(/^OT-\d{4}-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
     const verify = await as(u.id).get(`/certificates/${certs.body[0].number}`);
     expect(verify.body.valid).toBe(true);
     const pdf = await as(u.id).get(`/me/certificates/${certs.body[0].id}/pdf`);
@@ -64,5 +65,11 @@ describe('answer review rule', () => {
     expect((await anon().get(`/me/certificates/${certs.body[0].id}/pdf`)).status).toBe(401);
     const other = await makeUser();
     expect((await as(other.id).get(`/me/certificates/${certs.body[0].id}/pdf`)).status).toBe(404);
+  });
+
+  it('certificate numbers are random, not in sequence', () => {
+    const many = new Set(Array.from({ length: 500 }, () => randomCertNumber(2026)));
+    expect(many.size).toBe(500);
+    for (const n of many) expect(n).toMatch(/^OT-2026-[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
   });
 });

@@ -48,7 +48,7 @@ function check() {
       <p v-else class="nf-text">No certificate has the number <span class="mono">{{ number }}</span>. Check the number on the certificate and try again.</p>
       <form class="nf-form" @submit.prevent="check">
         <label for="c-num" class="sr-only">Certificate number</label>
-        <input id="c-num" v-model="query" type="text" placeholder="OT-2026-000123" class="nf-input" />
+        <input id="c-num" v-model="query" type="text" placeholder="OT-2026-7K3MQ-9XD2P" class="nf-input" />
         <v-btn type="submit" color="primary" min-height="46">Check</v-btn>
       </form>
     </section>

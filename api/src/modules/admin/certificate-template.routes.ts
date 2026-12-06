@@ -45,11 +45,11 @@ certificateTemplateAdminRouter.get(
   '/certificate-template/preview.pdf',
   h(async (req, res) => {
     const pdf = await renderCertificatePdf({
-      number: 'OT-0000-000000',
+      number: 'OT-0000-XXXXX-XXXXX',
       learnerName: req.user!.name || 'Sample Learner',
       courseTitle: 'Sample Course Title',
       issuedAt: new Date(),
-      verifyUrl: `${config.WEB_URL}/certificates/OT-0000-000000`,
+      verifyUrl: `${config.WEB_URL}/certificates/OT-0000-XXXXX-XXXXX`,
       template: await getTemplate(),
     });
     res.setHeader('Content-Type', 'application/pdf');

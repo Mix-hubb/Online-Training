@@ -57,7 +57,7 @@ The UI is built with Vue 3 + Vuetify 3. Designs that map onto standard component
 | `/profile` | Profile | <ul><li>User info</li><li>"My learning" filter: All / In progress / Completed</li><li>Status labels: In progress, Ready for final test, Waiting for instructor, Lessons restarted, Completed</li><li>Certificates (PDF download)</li><li>Notifications list</li></ul> |
 | `/profile/orders` | Orders | Date, course, method, amount, status (Pending, Awaiting slip, Paid, Refunded, Failed), receipt |
 | `/messages/:threadId?` | Messages | <ul><li>Thread list: Support thread plus one per course question</li><li>Chat with up to 3 images per message (≤5 MB each)</li><li>Unread badges</li></ul> |
-| `/certificates/:number` | Public verify | Certificate number (e.g. `OT-2026-000123`), name, course, date, "Valid". Not found state |
+| `/certificates/:number` | Public verify | Certificate number (e.g. `OT-2026-7K3MQ-9XD2P`), name, course, date, "Valid". Not found state |
 | `/course-unavailable`, `/locked`, `/403`, 404 | Error pages | |
 
 ### Admin (`/admin`)
@@ -253,7 +253,7 @@ The UI is built with Vue 3 + Vuetify 3. Designs that map onto standard component
 - **Courses:**
   - "Mine Safety Basics": Safety, Beginner, Free, 3 lessons, 6 min
   - "Underground Surveying": Geology, Intermediate, $49.00 / THB 1,590, 4 lessons, 12 min
-- **Certificate number format:** `OT-2026-000001`
+- **Certificate number format:** `OT-2026-7K3MQ-9XD2P` (random, from 7 Dec 2026; older ones are `OT-2026-000001`)
 - **Open client decisions** (show as placeholders, do not decide):
   - which Bitcoin provider to use
   - whether a refund removes access

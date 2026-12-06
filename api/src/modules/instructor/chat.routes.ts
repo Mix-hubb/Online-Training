@@ -15,6 +15,6 @@ instructorChatRouter.get(
   h(async (req, res) => {
     const q = query(req, z.object({ status: z.enum(['OPEN', 'CLOSED']).optional() }));
     const ids = await myCourseIds(req.user!.id);
-    res.json(await threadList({ type: 'COURSE', courseId: { in: ids }, ...(q.status ? { status: q.status } : {}) }, 'staff'));
+    res.json(await threadList({ type: 'COURSE', courseId: { in: ids }, ...(q.status ? { status: q.status } : {}) }, 'staff', req.user!.id));
   }),
 );

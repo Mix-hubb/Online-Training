@@ -19,7 +19,7 @@ supportAdminRouter.get(
         unread: z.enum(['true', 'false']).optional(),
       }),
     );
-    const rows = await threadList({ ...(q.type ? { type: q.type } : {}), ...(q.status ? { status: q.status } : {}) }, 'staff');
+    const rows = await threadList({ ...(q.type ? { type: q.type } : {}), ...(q.status ? { status: q.status } : {}) }, 'staff', req.user!.id);
     res.json(q.unread === 'true' ? rows.filter((r) => r.unread > 0) : rows);
   }),
 );

@@ -1,31 +1,31 @@
-// Issue certificate (one per enrollment). Number format OT-<year>-<6 digits>, unique, sequential per year.
+// Issue certificate (one per enrollment). Number format OT-<year>-<5 random>-<5 random> (2026-12-07): random, so nobody
+// can step through numbers to find other people's certificates. Older certificates keep their sequential numbers.
+import { randomInt } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma, type Tx } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
 import { config } from '../../config.js';
 import type { CertificatePdfInput } from './certificate-pdf.js';
 
-export function formatCertNumber(year: number, seq: number) {
-  return `OT-${year}-${String(seq).padStart(6, '0')}`;
-}
+// Crockford base32: no I, L, O or U, so a number read off paper is not mistyped.
+const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+const chunk = () => Array.from({ length: 5 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 
-export async function nextCertNumber(tx: Tx, year = new Date().getFullYear()) {
-  const last = await tx.certificate.findFirst({
-    where: { number: { startsWith: `OT-${year}-` } },
-    orderBy: { number: 'desc' },
-    select: { number: true },
-  });
-  const seq = last ? parseInt(last.number.slice(-6), 10) + 1 : 1;
-  return formatCertNumber(year, seq);
+/** A new random number, e.g. OT-2026-7K3MQ-9XD2P (50 random bits). */
+export function randomCertNumber(year = new Date().getFullYear()) {
+  return `OT-${year}-${chunk()}-${chunk()}`;
 }
 
 export async function issueCertificate(tx: Tx, enrollmentId: string, attemptId: string) {
   const existing = await tx.certificate.findUnique({ where: { enrollmentId } });
   if (existing) return existing;
-  // Serialize number allocation across concurrent transactions.
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(4207)`;
-  const number = await nextCertNumber(tx);
-  return tx.certificate.create({ data: { number, enrollmentId, attemptId } });
+  // A clash is practically impossible, but check rather than fail the whole grading transaction.
+  for (let i = 0; i < 5; i++) {
+    const number = randomCertNumber();
+    if (await tx.certificate.findUnique({ where: { number }, select: { id: true } })) continue;
+    return tx.certificate.create({ data: { number, enrollmentId, attemptId } });
+  }
+  throw new AppError('INTERNAL', 500, 'Could not make a certificate number. Try again.');
 }
 
 export async function verifyCertificate(number: string) {

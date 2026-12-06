@@ -37,6 +37,25 @@ describe('chat privacy', () => {
     expect(mine.body[0].unread).toBe(1);
   });
 
+  it('with two instructors, only the one who replied sees "You" (2026-12-07)', async () => {
+    const learner = await makeUser();
+    const first = await makeUser('INSTRUCTOR');
+    const second = await makeUser('INSTRUCTOR');
+    const c = await makeCourse();
+    await prisma.courseInstructor.createMany({ data: [{ courseId: c.id, userId: first.id }, { courseId: c.id, userId: second.id }] });
+    await enroll(learner.id, c.id);
+    const t = await as(learner.id).post(`/courses/${c.id}/threads`).send({ subject: 'Q', body: 'question' });
+    await as(first.id).post(`/threads/${t.body.id}/messages`).send({ body: 'answer' });
+
+    const last = async (id: string, path: string) => (await as(id).get(path)).body[0].lastMessage;
+    expect(await last(first.id, '/instructor/threads')).toMatchObject({ mine: true, by: 'INSTRUCTOR' });
+    expect(await last(second.id, '/instructor/threads')).toMatchObject({ mine: false, by: 'INSTRUCTOR' });
+    expect(await last(learner.id, '/me/threads')).toMatchObject({ mine: false, by: 'INSTRUCTOR' });
+
+    const msgs = (await as(second.id).get(`/threads/${t.body.id}/messages`)).body.messages;
+    expect(msgs.map((m: { mine: boolean }) => m.mine)).toEqual([false, false]);
+  });
+
   it('unread counts for staff and learner (one query for the whole inbox)', async () => {
     const admin = await makeUser('ADMIN');
     const a = await makeUser();

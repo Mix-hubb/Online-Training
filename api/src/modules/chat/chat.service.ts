@@ -43,7 +43,7 @@ export async function loadThreadFor(user: User, threadId: string) {
 const threadInclude = {
   user: { select: { id: true, name: true, avatarUrl: true } },
   course: { select: { id: true, title: true, slug: true } },
-  messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { body: true, senderId: true, createdAt: true } },
+  messages: { orderBy: { createdAt: 'desc' }, take: 1, select: { body: true, senderId: true, createdAt: true, sender: { select: { role: true } } } },
 } satisfies Prisma.SupportThreadInclude;
 
 type ThreadRow = Prisma.SupportThreadGetPayload<{ include: typeof threadInclude }>;
@@ -71,7 +71,7 @@ async function unreadCounts(ids: string[], side: Side): Promise<Map<string, numb
   return new Map(rows.map((r) => [r.id, Number(r.n)]));
 }
 
-export async function threadList(where: Prisma.SupportThreadWhereInput, side: Side) {
+export async function threadList(where: Prisma.SupportThreadWhereInput, side: Side, viewerId: string) {
   const rows: ThreadRow[] = await prisma.supportThread.findMany({ where, include: threadInclude, orderBy: { lastMessageAt: 'desc' }, take: 200 });
   const unread = await unreadCounts(rows.map((t) => t.id), side);
   return rows.map((t) => ({
@@ -82,9 +82,15 @@ export async function threadList(where: Prisma.SupportThreadWhereInput, side: Si
       lastMessageAt: t.lastMessageAt,
       learner: side === 'staff' ? t.user : undefined,
       course: t.course,
-      // mine: sent by this side (learner, or any staff member), so the list can say "You: ..."
+      // mine: sent by this person only (2026-12-07). It used to be "this side", so with two instructors on a course the
+      // second one saw the first one's reply as "You: ...". by: who sent it, so staff lists can say "Instructor: ...".
       lastMessage: t.messages[0]
-        ? { body: t.messages[0].body.slice(0, 140), mine: (t.messages[0].senderId === t.userId) === (side === 'learner'), at: t.messages[0].createdAt }
+        ? {
+            body: t.messages[0].body.slice(0, 140),
+            mine: t.messages[0].senderId === viewerId,
+            by: t.messages[0].senderId === t.userId ? ('LEARNER' as const) : t.messages[0].sender.role === 'ADMIN' ? ('SUPPORT' as const) : ('INSTRUCTOR' as const),
+            at: t.messages[0].createdAt,
+          }
         : null,
       unread: unread.get(t.id) ?? 0,
     }));

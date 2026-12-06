@@ -18,7 +18,10 @@ function preview(t: ThreadSummary): string {
   const m = t.lastMessage;
   if (!m) return 'No messages yet';
   const text = m.body.trim() || 'Sent a photo';
-  return m.mine ? `You: ${text}` : text;
+  if (m.mine) return `You: ${text}`;
+  // Staff see who on the team answered, by role only (2026-12-07): "Instructor: ..." or "Support: ...".
+  if (props.staff && m.by !== 'LEARNER') return `${m.by === 'SUPPORT' ? 'Support' : 'Instructor'}: ${text}`;
+  return text;
 }
 </script>
 

@@ -62,7 +62,7 @@ Monorepo: `web/` and `api/`. A starter already exists for `api/` (see section 12
 - **Failing all attempts:** after the last allowed attempt is graded and not passed, run a reset: `Enrollment.cycle += 1`, lesson progress for the new cycle starts empty, status back to `IN_PROGRESS`, in-app notification. Keep old attempts for history. The learner does **not** buy again. A new cycle gets a fresh set of attempts (attempts are counted per cycle). A `PENDING_REVIEW` attempt counts as used, but the reset only runs after grading.
 
 **Certificate**
-- One per enrollment, issued on pass. Public number like `OT-2026-000123` (unique). Public verify page `/certificates/:number` (shows name, course, date, valid).
+- One per enrollment, issued on pass. Public number like `OT-2026-7K3MQ-9XD2P` (random and unique, so numbers cannot be guessed; certificates issued before 7 Dec 2026 keep `OT-2026-000123` style). Public verify page `/certificates/:number` (shows name, course, date, valid).
 - PDF layout is fixed (A4 landscape). Admin edits only: heading text, issuer name, signer name and title, logo, signature image, accent color (`CertificateTemplate` singleton row).
 
 **Payments**

@@ -16,6 +16,13 @@ watch(
   { immediate: true },
 );
 const roleLabel: Record<string, string> = { ADMIN: 'Support', INSTRUCTOR: 'Instructor' };
+// Instructors show as "Instructor", never by name (2026-12-07): a course can have two, and both answer the same learner.
+// "You" only for messages this person sent.
+function who(m: ChatMessage) {
+  if (m.mine) return 'You';
+  if (m.sender?.role === 'INSTRUCTOR') return 'Instructor';
+  return m.sender ? `${m.sender.name}${roleLabel[m.sender.role] ? ` (${roleLabel[m.sender.role]})` : ''}` : '';
+}
 </script>
 
 <template>
@@ -24,7 +31,7 @@ const roleLabel: Record<string, string> = { ADMIN: 'Support', INSTRUCTOR: 'Instr
     <div v-if="!messages.length" class="text-center text-body-2 text-muted py-8">No messages yet.</div>
     <div v-for="m in messages" :key="m.id" class="msg" :class="{ mine: m.mine }">
       <span class="meta">
-        {{ m.mine ? 'You' : m.sender?.name }}<template v-if="!m.mine && m.sender && roleLabel[m.sender.role]"> ({{ roleLabel[m.sender.role] }})</template> · {{ dateTime(m.createdAt) }}
+        {{ who(m) }} · {{ dateTime(m.createdAt) }}
       </span>
       <div class="bubble">
         <span v-if="m.body" style="white-space: pre-line; word-break: break-word">{{ m.body }}</span>

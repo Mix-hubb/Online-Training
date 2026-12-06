@@ -21,7 +21,7 @@ export const chatRouter = Router();
 
 const newThread = z.object({ subject: z.string().trim().min(1).max(150) });
 
-chatRouter.get('/me/threads', requireAuth, h(async (req, res) => res.json(await threadList({ userId: req.user!.id }, 'learner'))));
+chatRouter.get('/me/threads', requireAuth, h(async (req, res) => res.json(await threadList({ userId: req.user!.id }, 'learner', req.user!.id))));
 
 chatRouter.post(
   '/me/threads/support',
