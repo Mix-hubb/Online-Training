@@ -87,7 +87,7 @@ describe('admin instructor accounts', () => {
     const buyer = await makeUser();
     const o = await prisma.order.create({ data: { userId: buyer.id, courseId: c.id, amountMinor: 10000, currency: 'usd' } });
     await markOrderPaid(o.id);
-    await prisma.courseReview.create({ data: { courseId: c.id, userId: buyer.id, rating: 4, body: 'Good course overall' } });
+    await prisma.courseReview.create({ data: { courseId: c.id, userId: buyer.id, rating: 4, body: 'Good course overall', status: 'VISIBLE' } });
     const other = await makeUser();
     await enroll(other.id, c.id);
 

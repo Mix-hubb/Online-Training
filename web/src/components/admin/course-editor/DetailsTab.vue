@@ -126,24 +126,31 @@ async function save() {
           </template>
           <span class="text-caption text-muted">{{ f.isFree ? 'Anyone with an account can start this course.' : 'Buyers keep the course for good. Payment methods depend on which prices are set.' }}</span>
         </section>
-        <section class="panel pa-5 d-flex flex-column ga-3" aria-labelledby="cover-h">
-          <h2 id="cover-h" class="h3">Cover image</h2>
-          <ImageUpload v-model="f.thumbnailUrl" kind="cover" label="Cover image (16:9)" />
-        </section>
-        <section class="panel pa-5 d-flex flex-column ga-3" aria-labelledby="vid-h">
-          <h2 id="vid-h" class="h3">Video</h2>
-          <template v-if="course">
-            <div class="d-flex align-center justify-space-between ga-2 text-body-2">
-              <span class="text-muted">Introduction video</span>
-              <span class="font-weight-bold" :style="{ color: course.introVideoId ? 'var(--ot-success)' : 'var(--ot-muted)' }">{{ course.introVideoId ? 'Uploaded' : 'None' }}</span>
-            </div>
-            <VideoUpload :init="() => api.introUploadInit(course!.id)" :label="course.introVideoId ? 'Replace video' : 'Upload intro video'" @uploaded="ok = true" />
-          </template>
-          <span v-else class="text-caption text-muted">Create the course first, then upload the intro video.</span>
-          <v-switch v-model="f.allow4k" color="primary" hide-details density="compact" label="Allow 4K playback" />
-          <span class="text-caption text-muted">Learners get up to 1080p by default. 4K raises storage and delivery cost; confirm with the client first.</span>
-        </section>
       </aside>
+    </div>
+    <!-- 2026-12-09: cover and intro video sit under the details, full width, side by side on wide screens. -->
+    <div class="ed-media">
+      <section class="panel pa-6 d-flex flex-column ga-3" aria-labelledby="cover-h">
+        <div>
+          <h2 id="cover-h" class="h3">Cover image</h2>
+          <p class="text-caption text-muted ma-0 mt-1">Shown on course cards and at the top of the course page.</p>
+        </div>
+        <ImageUpload v-model="f.thumbnailUrl" kind="cover" large />
+      </section>
+      <section class="panel pa-6 d-flex flex-column ga-3" aria-labelledby="vid-h">
+        <div>
+          <h2 id="vid-h" class="h3">Intro video</h2>
+          <p class="text-caption text-muted ma-0 mt-1">A short preview anyone can watch on the course page before they enrol.</p>
+        </div>
+        <div class="vid-box" :class="{ done: course?.introVideoId }">
+          <v-icon :icon="course?.introVideoId ? 'mdi-check-circle-outline' : 'mdi-video-outline'" size="40" aria-hidden="true" />
+          <span class="text-body-2 font-weight-medium">{{ !course ? 'Create the course first' : course.introVideoId ? 'Intro video uploaded' : 'No intro video yet' }}</span>
+          <span class="text-caption">{{ course ? 'Processing takes a few minutes after the upload finishes.' : 'Then you can upload the intro video here.' }}</span>
+          <VideoUpload v-if="course" class="mt-2" :init="() => api.introUploadInit(course!.id)" :label="course.introVideoId ? 'Replace video' : 'Upload intro video'" @uploaded="ok = true" />
+        </div>
+        <v-switch v-model="f.allow4k" color="primary" hide-details density="compact" label="Allow 4K playback" />
+        <span class="text-caption text-muted">Learners get up to 1080p by default. 4K raises storage and delivery cost; confirm with the client first.</span>
+      </section>
     </div>
     <div class="d-flex justify-end">
       <v-btn color="primary" size="large" :loading="busy" @click="save">{{ course ? 'Save changes' : 'Create course' }}</v-btn>
@@ -174,6 +181,38 @@ async function save() {
   .ed-aside {
     max-width: none;
   }
+}
+.ed-media {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+@media (min-width: 1000px) {
+  .ed-media {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+.vid-box {
+  aspect-ratio: 16 / 9;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 16px;
+  text-align: center;
+  border: 2px dashed var(--ot-input-border);
+  border-radius: var(--ot-radius-control);
+  background: var(--ot-raised);
+  color: var(--ot-muted);
+}
+.vid-box.done {
+  border-style: solid;
+  border-color: var(--ot-success);
+  color: var(--ot-success);
+}
+.vid-box .text-body-2 {
+  color: var(--ot-text);
 }
 .h3 {
   margin: 0;

@@ -701,8 +701,10 @@ model MessageAttachment {
 }
 
 // Learner reviews (spec 17). One per learner per course, written after the course is COMPLETED.
-// Admin can hide a review (kept, not public) or delete it.
+// 2026-12-09: every new or edited review waits for an admin (PENDING) and is public only once approved (VISIBLE).
+// Admin can turn a review down (HIDDEN, kept, not public) or delete it.
 enum ReviewStatus {
+  PENDING
   VISIBLE
   HIDDEN
 }
@@ -713,7 +715,7 @@ model CourseReview {
   userId       String
   rating       Int // 1..5
   body         String
-  status       ReviewStatus @default(VISIBLE)
+  status       ReviewStatus @default(PENDING)
   hiddenReason String?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt

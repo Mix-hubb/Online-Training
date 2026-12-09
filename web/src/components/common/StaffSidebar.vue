@@ -12,6 +12,7 @@ const ICONS: Record<string, string> = {
   '/admin/courses': 'mdi-book-open-page-variant-outline',
   '/admin/support': 'mdi-inbox-outline',
   '/admin/payments/review': 'mdi-receipt-text-outline',
+  '/admin/transactions': 'mdi-swap-horizontal',
   '/admin/instructors': 'mdi-account-tie-outline',
   '/admin/partners': 'mdi-handshake-outline',
   '/admin/revenue': 'mdi-chart-pie',

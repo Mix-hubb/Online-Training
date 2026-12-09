@@ -9,6 +9,8 @@ async function completedLearner(courseId: string, name = 'Somchai Jaidee') {
   return u;
 }
 
+const approve = (adminId: string, id: string) => as(adminId).patch(`/admin/reviews/${id}`).send({ status: 'VISIBLE' });
+
 describe('course reviews', () => {
   beforeEach(resetDb);
 
@@ -28,7 +30,7 @@ describe('course reviews', () => {
     expect((await as(done.id).get(`/me/courses/${c.id}/review`)).body).toMatchObject({ canReview: true, review: null });
     const ok = await as(done.id).put(`/me/courses/${c.id}/review`).send({ rating: 5, body: '  Clear and useful.  ' });
     expect(ok.status).toBe(200);
-    expect(ok.body).toMatchObject({ rating: 5, body: 'Clear and useful.', status: 'VISIBLE' });
+    expect(ok.body).toMatchObject({ rating: 5, body: 'Clear and useful.', status: 'PENDING' });
 
     expect((await anon().put(`/me/courses/${c.id}/review`).send({ rating: 5, body: 'x' })).status).toBe(401);
   });
@@ -51,12 +53,16 @@ describe('course reviews', () => {
     }
   });
 
-  it('public list shows visible reviews with a short name and a summary', async () => {
+  it('public list shows approved reviews with a short name and a summary', async () => {
+    const admin = await makeUser('ADMIN');
     const c = await makeCourse();
     const a = await completedLearner(c.id, 'Somchai Jaidee');
     const b = await completedLearner(c.id, 'Nida');
-    await as(a.id).put(`/me/courses/${c.id}/review`).send({ rating: 5, body: 'A' });
-    await as(b.id).put(`/me/courses/${c.id}/review`).send({ rating: 2, body: 'B' });
+    const ra = await as(a.id).put(`/me/courses/${c.id}/review`).send({ rating: 5, body: 'A' });
+    const rb = await as(b.id).put(`/me/courses/${c.id}/review`).send({ rating: 2, body: 'B' });
+    expect((await anon().get(`/courses/${c.slug}/reviews`)).body.total).toBe(0); // waiting for approval
+    await approve(admin.id, ra.body.id);
+    await approve(admin.id, rb.body.id);
 
     const r = await anon().get(`/courses/${c.slug}/reviews`);
     expect(r.status).toBe(200);
@@ -69,11 +75,12 @@ describe('course reviews', () => {
     expect(detail.body.rating).toEqual({ average: 3.5, count: 2 });
   });
 
-  it('admin hides, shows and deletes; hidden reviews leave the public list and summary', async () => {
+  it('admin approves, hides, shows and deletes; hidden reviews leave the public list and summary', async () => {
     const admin = await makeUser('ADMIN');
     const c = await makeCourse();
     const u = await completedLearner(c.id);
     const mine = await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 1, body: 'Spam link here' });
+    await approve(admin.id, mine.body.id);
 
     const list = await as(admin.id).get(`/admin/reviews?courseId=${c.id}`);
     expect(list.body.total).toBe(1);
@@ -86,9 +93,10 @@ describe('course reviews', () => {
     expect(pub.body.summary.count).toBe(0);
     expect((await as(admin.id).get('/admin/reviews?status=HIDDEN')).body.total).toBe(1);
 
-    // the learner still sees their own review and editing it does not make it public again
+    // the learner still sees their own review; editing it sends it back for approval, not to the public list
     expect((await as(u.id).get(`/me/courses/${c.id}/review`)).body.review.status).toBe('HIDDEN');
-    await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 2, body: 'Edited' });
+    const edited = await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 2, body: 'Edited' });
+    expect(edited.body.status).toBe('PENDING');
     expect((await anon().get(`/courses/${c.slug}/reviews`)).body.total).toBe(0);
 
     const show = await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'VISIBLE' });
@@ -99,7 +107,7 @@ describe('course reviews', () => {
     expect(await prisma.courseReview.count()).toBe(0);
 
     const actions = (await prisma.auditLog.findMany({ where: { entity: 'CourseReview' }, orderBy: { at: 'asc' } })).map((a) => a.action);
-    expect(actions).toEqual(['review.hide', 'review.show', 'review.delete']);
+    expect(actions).toEqual(['review.approve', 'review.hide', 'review.approve', 'review.delete']);
   });
 
   it('hiding and showing does not mark a review as edited', async () => {
@@ -108,8 +116,9 @@ describe('course reviews', () => {
     const u = await completedLearner(c.id);
     const mine = await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 5, body: 'Fine' });
     await new Promise((r) => setTimeout(r, 1100));
-    await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'HIDDEN' });
-    await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'VISIBLE' });
+    await approve(admin.id, mine.body.id);
+    await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'HIDDEN', reason: 'Off topic' });
+    await approve(admin.id, mine.body.id);
     expect((await anon().get(`/courses/${c.slug}/reviews`)).body.items[0].edited).toBe(false);
   });
 
@@ -130,14 +139,17 @@ describe('course reviews', () => {
       const u = await completedLearner(course.id);
       ids.push((await as(u.id).put(`/me/courses/${course.id}/review`).send({ rating, body: 'Text' })).body.id);
     }
-    await as(admin.id).patch(`/admin/reviews/${ids[2]}`).send({ status: 'HIDDEN' });
+    for (const id of [ids[0], ids[1], ids[3]]) await approve(admin.id, id);
+    await as(admin.id).patch(`/admin/reviews/${ids[2]}`).send({ status: 'HIDDEN', reason: 'Rude' });
+    const waiting = await completedLearner(a.id);
+    await as(waiting.id).put(`/me/courses/${a.id}/review`).send({ rating: 1, body: 'Not checked yet' });
     await prisma.courseReview.update({ where: { id: ids[3] }, data: { createdAt: new Date(Date.now() - 40 * 86400000) } });
 
     const all = (await as(admin.id).get('/admin/reviews/stats')).body;
-    expect(all).toMatchObject({ count: 3, average: 4, hidden: 1, distribution: { 5: 1, 4: 1, 3: 1, 2: 0, 1: 0 } });
+    expect(all).toMatchObject({ count: 3, average: 4, hidden: 1, pending: 1, distribution: { 5: 1, 4: 1, 3: 1, 2: 0, 1: 0 } });
     expect(all.last30Days).toEqual({ count: 2, average: 4.5 });
     expect(all.byCourse).toEqual([
-      expect.objectContaining({ courseId: a.id, count: 2, average: 4.5, hidden: 1 }),
+      expect.objectContaining({ courseId: a.id, count: 2, average: 4.5, hidden: 1, pending: 1 }),
       expect.objectContaining({ courseId: b.id, count: 1, average: 3, hidden: 0 }),
     ]);
 
@@ -146,6 +158,39 @@ describe('course reviews', () => {
 
     const u = await makeUser();
     expect((await as(u.id).get('/admin/reviews/stats')).status).toBe(403);
+  });
+
+  it('a review waits for an admin: admins are told, the learner is told the outcome, an edit waits again', async () => {
+    const admin = await makeUser('ADMIN');
+    const c = await makeCourse();
+    const u = await completedLearner(c.id);
+    const mine = await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 1, body: 'Terrible' });
+    expect(mine.body.status).toBe('PENDING');
+    expect((await anon().get(`/courses/${c.slug}`)).body.rating).toEqual({ average: null, count: 0 });
+    expect(await prisma.notification.count({ where: { userId: admin.id, link: '/admin/reviews?status=PENDING' } })).toBe(1);
+
+    const waiting = await as(admin.id).get('/admin/reviews?status=PENDING');
+    expect(waiting.body).toMatchObject({ total: 1, pending: 1 });
+
+    // turning a review down needs a reason
+    expect((await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'HIDDEN' })).status).toBe(400);
+    const no = await as(admin.id).patch(`/admin/reviews/${mine.body.id}`).send({ status: 'HIDDEN', reason: 'Please keep it about the course' });
+    expect(no.body).toMatchObject({ status: 'HIDDEN', hiddenReason: 'Please keep it about the course' });
+    const told = await prisma.notification.findFirstOrThrow({ where: { userId: u.id }, orderBy: { createdAt: 'desc' } });
+    expect(told.text).toContain('was not published: Please keep it about the course');
+
+    // the learner rewrites it: waiting again, admins told again
+    await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 3, body: 'Hard but useful' });
+    expect((await prisma.courseReview.findUniqueOrThrow({ where: { id: mine.body.id } })).hiddenReason).toBeNull();
+    expect(await prisma.notification.count({ where: { userId: admin.id, text: { startsWith: 'Edited review' } } })).toBe(1);
+
+    await approve(admin.id, mine.body.id);
+    expect((await prisma.notification.findFirstOrThrow({ where: { userId: u.id }, orderBy: { createdAt: 'desc' } })).text).toContain('is now on the course page');
+    expect((await anon().get(`/courses/${c.slug}/reviews`)).body.total).toBe(1);
+
+    // an approved review that is edited leaves the course page until it is approved again
+    await as(u.id).put(`/me/courses/${c.id}/review`).send({ rating: 5, body: 'Changed my mind' });
+    expect((await anon().get(`/courses/${c.slug}/reviews`)).body.total).toBe(0);
   });
 
   it('a learner can delete their own review', async () => {

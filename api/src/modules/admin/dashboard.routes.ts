@@ -29,7 +29,7 @@ dashboardRouter.get(
   '/dashboard',
   h(async (req, res) => {
     const { tz = 'UTC' } = query(req, reportQuery.pick({ tz: true }));
-    const [published, drafts, learners, enrollments, sales, coursesWaiting, slips, openSupport, instructorsWaiting, recent] = await Promise.all([
+    const [published, drafts, learners, enrollments, sales, coursesWaiting, slips, openSupport, instructorsWaiting, recent, reviewsWaiting] = await Promise.all([
       prisma.course.count({ where: { status: 'PUBLISHED' } }),
       prisma.course.count({ where: { status: 'DRAFT' } }),
       prisma.user.count({ where: { role: 'USER' } }),
@@ -45,6 +45,7 @@ dashboardRouter.get(
         take: 10,
         include: { user: { select: { name: true, email: true } }, course: { select: { title: true } } },
       }),
+      prisma.courseReview.count({ where: { status: 'PENDING' } }),
     ]);
     res.json({
       publishedCourses: published,
@@ -56,6 +57,7 @@ dashboardRouter.get(
       slipsWaiting: slips,
       openSupport,
       instructorsWaiting,
+      reviewsWaiting,
       recentOrders: recent.map((o) => ({
         id: o.id,
         paidAt: o.paidAt,

@@ -1,9 +1,11 @@
 // Course reviews (spec 17). A learner may review a course once its enrollment is COMPLETED;
-// one review per learner per course, editable later. Admin-hidden reviews stay hidden on edit.
+// one review per learner per course, editable later. 2026-12-09: a review is public only after an admin approves it
+// (PENDING -> VISIBLE); an edit sends it back to PENDING.
 import { isHidden } from '../courses/access.js';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../db.js';
 import { AppError } from '../../lib/errors.js';
+import { notifyAdmins } from '../../lib/notify.js';
 
 /** "Somchai Jaidee" -> "Somchai J." (public lists never show full names or emails). */
 export function publicName(name: string | null | undefined) {
@@ -125,7 +127,7 @@ export async function myReview(userId: string, courseId: string) {
     prisma.enrollment.findUnique({ where: { userId_courseId: { userId, courseId } }, select: { status: true, suspendedAt: true } }),
     prisma.courseReview.findUnique({
       where: { courseId_userId: { courseId, userId } },
-      select: { id: true, rating: true, body: true, status: true, createdAt: true, updatedAt: true },
+      select: { id: true, rating: true, body: true, status: true, hiddenReason: true, createdAt: true, updatedAt: true },
     }),
   ]);
   // Once written, the review stays editable even if the learner later restarts the course.
@@ -139,12 +141,17 @@ export async function upsertMine(userId: string, courseId: string, input: { rati
     if (!exists) throw new AppError('NOT_FOUND', 404);
     throw new AppError('NOT_COMPLETED', 403);
   }
-  return prisma.courseReview.upsert({
+  // 2026-12-09: a new review, and every edit of one (approved or turned down), waits for an admin again.
+  const before = await prisma.courseReview.findUnique({ where: { courseId_userId: { courseId, userId } }, select: { id: true } });
+  const review = await prisma.courseReview.upsert({
     where: { courseId_userId: { courseId, userId } },
-    create: { courseId, userId, rating: input.rating, body: input.body },
-    update: { rating: input.rating, body: input.body }, // status untouched: a hidden review stays hidden
-    select: { id: true, rating: true, body: true, status: true, createdAt: true, updatedAt: true },
+    create: { courseId, userId, rating: input.rating, body: input.body, status: 'PENDING' },
+    update: { rating: input.rating, body: input.body, status: 'PENDING', hiddenReason: null },
+    select: { id: true, rating: true, body: true, status: true, hiddenReason: true, createdAt: true, updatedAt: true, course: { select: { title: true } } },
   });
+  await notifyAdmins(`${before ? 'Edited review' : 'New review'} waiting for approval: ${review.course.title}`, '/admin/reviews?status=PENDING');
+  const { course: _course, ...mine } = review;
+  return mine;
 }
 
 export async function deleteMine(userId: string, courseId: string) {

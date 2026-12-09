@@ -134,7 +134,7 @@ export async function balances() {
   }));
 }
 
-const csvCell = (v: unknown) => {
+export const csvCell = (v: unknown) => {
   const s = v === null || v === undefined ? '' : String(v);
   // Prevent spreadsheet formula injection.
   const safe = /^[=+\-@]/.test(s) && !/^-?\d/.test(s) ? `'${s}` : s;

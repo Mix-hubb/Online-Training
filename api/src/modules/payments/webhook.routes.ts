@@ -13,7 +13,8 @@ import { stripe } from './stripe.js';
 
 export const stripeWebhookRouter = Router();
 
-async function receiptFor(paymentIntentId: string | null): Promise<string | null> {
+/** Stripe's hosted receipt for a payment (card or PromptPay), or null. */
+export async function receiptFor(paymentIntentId: string | null): Promise<string | null> {
   if (!stripe || !paymentIntentId) return null;
   try {
     const pi = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['latest_charge'] });

@@ -27,7 +27,8 @@ export interface MyReview {
   id: string;
   rating: number;
   body: string;
-  status: 'VISIBLE' | 'HIDDEN';
+  status: 'PENDING' | 'VISIBLE' | 'HIDDEN';
+  hiddenReason: string | null;
   createdAt: string;
   updatedAt: string;
 }

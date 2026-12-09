@@ -81,7 +81,7 @@ async function submit() {
     const r = await reviewsApi.save(props.courseId, { rating: rating.value, body: text.value.trim() });
     mine.value = { canReview: true, review: r };
     editing.value = false;
-    saved.value = 'Thank you. Your review is saved.';
+    saved.value = 'Thank you. Your review is saved and will show on the course page once an admin approves it.';
     await loadList(true);
     emit('changed');
   } catch (e) {
@@ -143,7 +143,10 @@ async function removeMine() {
             <StarRating :value="mine.review.rating" />
           </div>
           <p class="body mb-0">{{ mine.review.body }}</p>
-          <div v-if="mine.review.status === 'HIDDEN'" class="callout">An admin has hidden this review, so only you can see it. Contact support if you think this is a mistake.</div>
+          <div v-if="mine.review.status === 'PENDING'" class="callout" role="status">Waiting for an admin to approve it. Only you can see it until then.</div>
+          <div v-else-if="mine.review.status === 'HIDDEN'" class="callout warning" role="status">
+            Not published<template v-if="mine.review.hiddenReason">: {{ mine.review.hiddenReason }}</template>. Only you can see it. Edit it to send it for approval again.
+          </div>
           <div class="d-flex flex-wrap ga-2">
             <v-btn variant="outlined" size="small" prepend-icon="mdi-pencil-outline" @click="startEdit">Edit</v-btn>
             <v-btn variant="text" size="small" color="error" @click="askDelete = true">Delete</v-btn>

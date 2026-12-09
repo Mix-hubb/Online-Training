@@ -1,6 +1,7 @@
 <script setup lang="ts">
-// Review moderation (spec 17): filter by course, status, stars or text; hide (with an optional reason),
-// show again, or delete. Hidden reviews stay saved and visible to their author only.
+// Review moderation (spec 17): filter by course, status, stars or text; hide, show again, or delete.
+// 2026-12-09: new and edited reviews wait here (PENDING) until an admin approves them; turning one down needs a reason,
+// which the learner sees. Hidden reviews stay saved and visible to their author only.
 // Stats on top (average, star breakdown, per course) follow the course filter.
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -19,7 +20,7 @@ import { dateTime } from '@/utils/format';
 const route = useRoute();
 const router = useRouter();
 const q = ref({ courseId: String(route.query.course ?? ''), status: String(route.query.status ?? ''), rating: '', q: '', page: 1 });
-const data = ref<(Paged<api.AdminReview> & { hidden: number }) | null>(null);
+const data = ref<(Paged<api.AdminReview> & { hidden: number; pending: number }) | null>(null);
 const courses = ref<AdminCourseRow[]>([]);
 const err = ref('');
 const busy = ref(false);
@@ -57,13 +58,17 @@ function openHide(r: api.AdminReview) {
   hiding.value = r;
   reason.value = '';
 }
+const rejecting = computed(() => hiding.value?.status === 'PENDING');
+const statusLabel = { PENDING: 'Waiting', VISIBLE: 'Visible', HIDDEN: 'Hidden' } as const;
+const statusTone = { PENDING: 'info', VISIBLE: 'success', HIDDEN: 'warning' } as const;
 async function confirmHide() {
-  if (!hiding.value) return;
+  if (!hiding.value || !reason.value.trim()) return;
   busy.value = true;
   try {
-    await api.setStatus(hiding.value.id, 'HIDDEN', reason.value.trim() || undefined);
+    const wasPending = rejecting.value;
+    await api.setStatus(hiding.value.id, 'HIDDEN', reason.value.trim());
     hiding.value = null;
-    toast.value = 'Review hidden. It no longer shows on the course page.';
+    toast.value = wasPending ? 'Review turned down. The learner sees your reason.' : 'Review hidden. It no longer shows on the course page.';
     await load();
   } catch (e) {
     err.value = errorMessage(e);
@@ -75,7 +80,7 @@ async function show(r: api.AdminReview) {
   busy.value = true;
   try {
     await api.setStatus(r.id, 'VISIBLE');
-    toast.value = 'Review is visible again.';
+    toast.value = r.status === 'PENDING' ? 'Review approved. It now shows on the course page.' : 'Review is visible again.';
     await load();
   } catch (e) {
     err.value = errorMessage(e);
@@ -101,7 +106,13 @@ async function confirmDelete() {
 
 <template>
   <div class="admin-page d-flex flex-column ga-6">
-    <AdminPageHeader title="Reviews" subtitle="What learners wrote after finishing a course. Hide anything abusive or off topic: it leaves the course page but stays saved." />
+    <AdminPageHeader title="Reviews" subtitle="What learners wrote after finishing a course. A review shows on the course page only after you approve it." />
+
+    <div v-if="stats?.pending && q.status !== 'PENDING'" class="callout pending d-flex flex-wrap align-center ga-3" role="status">
+      <v-icon icon="mdi-clock-outline" aria-hidden="true" />
+      <span class="flex-grow-1"><b>{{ stats.pending }} {{ stats.pending === 1 ? 'review is' : 'reviews are' }} waiting for approval.</b> Learners do not see them until you approve them.</span>
+      <v-btn color="primary" variant="flat" size="small" @click="q.status = 'PENDING'">Review now</v-btn>
+    </div>
 
     <ReviewStats
       v-if="stats"
@@ -125,7 +136,7 @@ async function confirmDelete() {
       </div>
       <div class="grow1">
         <label for="r-s" class="sr-only">Status</label>
-        <OtSelect id="r-s" v-model="q.status" :items="[{ value: '', title: 'Any status' }, { value: 'VISIBLE', title: 'Visible' }, { value: 'HIDDEN', title: 'Hidden' }]" />
+        <OtSelect id="r-s" v-model="q.status" :items="[{ value: '', title: 'Any status' }, { value: 'PENDING', title: 'Waiting for approval' }, { value: 'VISIBLE', title: 'Visible' }, { value: 'HIDDEN', title: 'Hidden' }]" />
       </div>
       <div class="grow1">
         <label for="r-r" class="sr-only">Stars</label>
@@ -136,7 +147,7 @@ async function confirmDelete() {
     <v-alert v-if="err" type="error" variant="tonal" density="compact">{{ err }}</v-alert>
     <v-skeleton-loader v-if="!data" type="table" color="surface" />
     <template v-else>
-      <div class="text-body-2 text-muted">{{ data.total }} {{ data.total === 1 ? 'review' : 'reviews' }}<template v-if="data.hidden"> · {{ data.hidden }} hidden</template></div>
+      <div class="text-body-2 text-muted">{{ data.total }} {{ data.total === 1 ? 'review' : 'reviews' }}<template v-if="data.pending"> · {{ data.pending }} waiting</template><template v-if="data.hidden"> · {{ data.hidden }} hidden</template></div>
       <div class="table-scroll">
         <table class="data-table" style="min-width: 880px">
           <caption class="sr-only">Reviews</caption>
@@ -150,23 +161,27 @@ async function confirmDelete() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in data.items" :key="r.id" :class="{ muted: r.status === 'HIDDEN' }">
+            <tr v-for="r in data.items" :key="r.id" :class="{ muted: r.status === 'HIDDEN', waiting: r.status === 'PENDING' }">
               <td>
                 <div class="d-flex align-center ga-2 mb-1">
                   <StarRating :value="r.rating" :size="14" />
                   <span class="text-caption text-muted">{{ dateTime(r.createdAt) }}</span>
                 </div>
                 <p class="body ma-0">{{ r.body }}</p>
-                <p v-if="r.hiddenReason" class="text-caption text-muted ma-0 mt-1">Hidden because: {{ r.hiddenReason }}</p>
+                <p v-if="r.hiddenReason" class="text-caption text-muted ma-0 mt-1">Not shown because: {{ r.hiddenReason }}</p>
               </td>
               <td style="min-width: 160px"><router-link :to="`/courses/${r.course.slug}#reviews`" class="row-link" target="_blank">{{ r.course.title }}</router-link></td>
               <td>
                 <div class="font-weight-medium">{{ r.user.name }}</div>
                 <div class="text-caption text-muted">{{ r.user.email }}</div>
               </td>
-              <td><StatusPill :label="r.status === 'HIDDEN' ? 'Hidden' : 'Visible'" :tone="r.status === 'HIDDEN' ? 'warning' : 'success'" /></td>
+              <td><StatusPill :label="statusLabel[r.status]" :tone="statusTone[r.status]" /></td>
               <td class="text-right text-no-wrap">
-                <button v-if="r.status === 'VISIBLE'" type="button" class="row-link" :disabled="busy" @click="openHide(r)">Hide</button>
+                <template v-if="r.status === 'PENDING'">
+                  <v-btn size="small" color="primary" variant="flat" :disabled="busy" @click="show(r)">Approve</v-btn>
+                  <button type="button" class="row-link" :disabled="busy" @click="openHide(r)">Reject</button>
+                </template>
+                <button v-else-if="r.status === 'VISIBLE'" type="button" class="row-link" :disabled="busy" @click="openHide(r)">Hide</button>
                 <button v-else type="button" class="row-link" :disabled="busy" @click="show(r)">Show</button>
                 <button type="button" class="row-link danger" :disabled="busy" @click="deleting = r">Delete</button>
               </td>
@@ -180,18 +195,20 @@ async function confirmDelete() {
 
     <v-dialog :model-value="!!hiding" max-width="480" @update:model-value="(v: boolean) => !v && (hiding = null)">
       <v-card color="surface">
-        <v-card-title class="pt-5 px-6">Hide this review?</v-card-title>
+        <v-card-title class="pt-5 px-6">{{ rejecting ? 'Reject this review?' : 'Hide this review?' }}</v-card-title>
         <v-card-text class="px-6 d-flex flex-column ga-3">
-          <p class="text-body-2 text-muted ma-0">It leaves the course page and the rating. The learner still sees it, marked as hidden. You can show it again later.</p>
+          <p class="text-body-2 text-muted ma-0">
+            {{ rejecting ? 'It does not go on the course page.' : 'It leaves the course page and the rating.' }} The learner is told, sees your reason, and can edit the review to send it again.
+          </p>
           <div class="d-flex flex-column ga-1">
-            <label for="hide-reason" class="text-body-2 font-weight-medium">Reason (optional, for admins)</label>
+            <label for="hide-reason" class="text-body-2 font-weight-medium">Reason (the learner sees this)</label>
             <input id="hide-reason" v-model="reason" class="ot-input" maxlength="500" placeholder="For example: spam, abusive, not about the course" />
           </div>
         </v-card-text>
         <v-card-actions class="px-6 pb-5">
           <v-spacer />
           <v-btn variant="text" @click="hiding = null">Cancel</v-btn>
-          <v-btn color="primary" variant="flat" :loading="busy" @click="confirmHide">Hide review</v-btn>
+          <v-btn color="primary" variant="flat" :loading="busy" :disabled="!reason.trim()" @click="confirmHide">{{ rejecting ? 'Reject review' : 'Hide review' }}</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -223,6 +240,12 @@ tr.muted td {
 }
 tr.muted .body {
   color: var(--ot-muted);
+}
+tr.waiting td:first-child {
+  box-shadow: inset 3px 0 0 var(--ot-primary);
+}
+.callout.pending {
+  margin: 0;
 }
 .row-link + .row-link {
   margin-left: 4px;

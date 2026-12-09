@@ -11,6 +11,7 @@ export interface Dashboard {
   /** Courses sent for review, waiting for an admin to approve (2026-12-03). */
   coursesWaiting: number;
   slipsWaiting: number;
+  reviewsWaiting: number;
   openSupport: number;
   /** Instructor applications waiting for approval (2026-12-02). */
   instructorsWaiting: number;

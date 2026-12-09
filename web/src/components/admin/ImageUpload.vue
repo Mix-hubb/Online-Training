@@ -7,7 +7,8 @@ import * as landingApi from '@/api/admin/landing';
 import { errorMessage, fileToBase64 } from '@/api/client';
 
 const url = defineModel<string | null>({ default: null });
-const props = defineProps<{ kind: 'cover' | 'banner' | 'logo' | 'signature' | 'other'; label?: string; aspect?: number }>();
+// large: preview fills the width, with a big click-to-upload box while empty (course editor cover).
+const props = defineProps<{ kind: 'cover' | 'banner' | 'logo' | 'signature' | 'other'; label?: string; aspect?: number; large?: boolean }>();
 const input = ref<HTMLInputElement | null>(null);
 const busy = ref(false);
 const err = ref('');
@@ -70,10 +71,15 @@ function remove() {
 <template>
   <div>
     <div v-if="label" class="text-body-2 mb-2">{{ label }}</div>
-    <div class="d-flex ga-3 align-center">
-      <v-img v-if="url" :src="url" :aspect-ratio="aspect ?? 1.7778" width="200" max-width="200" cover class="rounded border-subtle flex-grow-0" />
+    <div class="d-flex ga-3" :class="large ? 'flex-column align-stretch' : 'align-center'">
+      <v-img v-if="url" :src="url" :aspect-ratio="aspect ?? 1.7778" :width="large ? '100%' : 200" :max-width="large ? undefined : 200" cover class="rounded border-subtle flex-grow-0" />
+      <button v-else-if="large" type="button" class="ph big rounded" :style="{ aspectRatio: String(aspect ?? 1.7778) }" :disabled="busy" @click="input?.click()">
+        <v-icon icon="mdi-image-plus-outline" size="40" aria-hidden="true" />
+        <span class="text-body-2 font-weight-medium">Click to upload an image</span>
+        <span class="text-caption">JPG, PNG or WebP</span>
+      </button>
       <div v-else class="ph rounded d-flex align-center justify-center text-caption text-muted" :style="{ aspectRatio: String(aspect ?? 1.7778) }">No image</div>
-      <div class="d-flex flex-column ga-2">
+      <div class="d-flex ga-2" :class="large ? 'flex-row' : 'flex-column'">
         <v-btn size="small" variant="outlined" :loading="busy" prepend-icon="mdi-upload" @click="input?.click()">{{ url ? 'Replace' : 'Upload' }}</v-btn>
         <v-btn v-if="url" size="small" variant="text" color="error" @click="remove">Remove</v-btn>
       </div>
@@ -92,5 +98,24 @@ function remove() {
 .ph {
   width: 200px;
   border: 1px dashed var(--ot-input-border);
+}
+.ph.big {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-width: 2px;
+  background: var(--ot-raised);
+  color: var(--ot-muted);
+  cursor: pointer;
+  transition: border-color var(--ot-transition), color var(--ot-transition);
+}
+.ph.big:hover,
+.ph.big:focus-visible {
+  border-color: var(--ot-accent);
+  color: var(--ot-accent-strong);
+  outline: none;
 }
 </style>
