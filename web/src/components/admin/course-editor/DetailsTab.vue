@@ -3,6 +3,7 @@
 import { onMounted, ref, watch } from 'vue';
 import ImageUpload from '@/components/admin/ImageUpload.vue';
 import VideoUpload from '@/components/admin/VideoUpload.vue';
+import IntroVideoPreview from './IntroVideoPreview.vue';
 import * as api from '@/api/admin/courses';
 // Public lists: instructors use this editor too and cannot open the admin taxonomy routes.
 import * as catalog from '@/api/catalog';
@@ -31,6 +32,12 @@ const tags = ref<Taxon[]>([]);
 const busy = ref(false);
 const err = ref('');
 const ok = ref(false);
+/** Intro videos uploaded while this editor is open (the course prop still has the old introVideoId). */
+const introUploaded = ref(0);
+function onIntroUploaded() {
+  introUploaded.value++;
+  ok.value = true;
+}
 
 watch(
   () => props.course,
@@ -142,11 +149,16 @@ async function save() {
           <h2 id="vid-h" class="h3">Intro video</h2>
           <p class="text-caption text-muted ma-0 mt-1">A short preview anyone can watch on the course page before they enrol.</p>
         </div>
-        <div class="vid-box" :class="{ done: course?.introVideoId }">
-          <v-icon :icon="course?.introVideoId ? 'mdi-check-circle-outline' : 'mdi-video-outline'" size="40" aria-hidden="true" />
-          <span class="text-body-2 font-weight-medium">{{ !course ? 'Create the course first' : course.introVideoId ? 'Intro video uploaded' : 'No intro video yet' }}</span>
+        <template v-if="course && (course.introVideoId || introUploaded)">
+          <!-- the clip itself, so it is clear which video is uploaded -->
+          <IntroVideoPreview :key="course.id" :course-id="course.id" :uploads="introUploaded" />
+          <VideoUpload :init="() => api.introUploadInit(course!.id)" label="Replace video" @uploaded="onIntroUploaded" />
+        </template>
+        <div v-else class="vid-box">
+          <v-icon icon="mdi-video-outline" size="40" aria-hidden="true" />
+          <span class="text-body-2 font-weight-medium">{{ course ? 'No intro video yet' : 'Create the course first' }}</span>
           <span class="text-caption">{{ course ? 'Processing takes a few minutes after the upload finishes.' : 'Then you can upload the intro video here.' }}</span>
-          <VideoUpload v-if="course" class="mt-2" :init="() => api.introUploadInit(course!.id)" :label="course.introVideoId ? 'Replace video' : 'Upload intro video'" @uploaded="ok = true" />
+          <VideoUpload v-if="course" class="mt-2" :init="() => api.introUploadInit(course!.id)" label="Upload intro video" @uploaded="onIntroUploaded" />
         </div>
         <v-switch v-model="f.allow4k" color="primary" hide-details density="compact" label="Allow 4K playback" />
         <span class="text-caption text-muted">Learners get up to 1080p by default. 4K raises storage and delivery cost; confirm with the client first.</span>
@@ -205,11 +217,6 @@ async function save() {
   border-radius: var(--ot-radius-control);
   background: var(--ot-raised);
   color: var(--ot-muted);
-}
-.vid-box.done {
-  border-style: solid;
-  border-color: var(--ot-success);
-  color: var(--ot-success);
 }
 .vid-box .text-body-2 {
   color: var(--ot-text);
