@@ -99,17 +99,31 @@ async function save() {
 <template>
   <div class="d-flex flex-column ga-4">
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>
-    <div class="ed-split">
-      <section class="panel pa-6 d-flex flex-column ga-1 ed-main" aria-label="Course details">
-        <v-text-field v-model="f.title" label="Title" maxlength="150" counter />
-        <v-textarea v-model="f.summary" label="Short summary (card text)" rows="2" auto-grow maxlength="300" counter />
-        <v-textarea v-model="f.description" label="Full description" rows="5" auto-grow placeholder="Describe the course" />
-        <div class="d-flex flex-wrap ga-4">
-          <v-select v-model="f.categoryId" label="Category" clearable :items="cats.map((c) => ({ title: c.name, value: c.id }))" style="flex: 1 1 180px" />
-          <v-select v-model="f.level" label="Level" :items="[{ title: 'Beginner', value: 'BEGINNER' }, { title: 'Intermediate', value: 'INTERMEDIATE' }, { title: 'Advanced', value: 'ADVANCED' }]" style="flex: 1 1 180px" />
+    <!-- 2026-12-15: pricing is part of the details form (it was a narrow side column that left empty space), and on
+         wide screens the fields pair up in a grid so none runs the full width of the page. -->
+    <section class="panel pa-6 ed-grid" aria-label="Course details">
+        <v-text-field v-model="f.title" label="Title" maxlength="150" counter class="span-8" />
+        <v-select v-model="f.level" label="Level" :items="[{ title: 'Beginner', value: 'BEGINNER' }, { title: 'Intermediate', value: 'INTERMEDIATE' }, { title: 'Advanced', value: 'ADVANCED' }]" class="span-4" />
+        <v-select v-model="f.categoryId" label="Category" clearable :items="cats.map((c) => ({ title: c.name, value: c.id }))" class="span-6" />
+        <v-autocomplete v-model="f.tagIds" label="Tags" variant="outlined" multiple chips closable-chips :items="tags.map((t) => ({ title: t.name, value: t.id }))" class="span-6" />
+        <v-textarea v-model="f.summary" label="Short summary (card text)" rows="2" auto-grow maxlength="300" counter class="span-6" />
+        <div class="d-flex flex-column ga-2 mb-5 span-6">
+          <span id="price-h" class="lbl">Pricing</span>
+          <div class="price-row">
+            <div role="radiogroup" aria-labelledby="price-h" class="seg">
+              <button type="button" role="radio" :aria-checked="f.isFree" @click="f.isFree = true">Free</button>
+              <button type="button" role="radio" :aria-checked="!f.isFree" @click="f.isFree = false">Paid</button>
+            </div>
+            <span class="text-caption text-muted price-note">{{ f.isFree ? 'Anyone with an account can start this course.' : 'Set at least one price below.' }}</span>
+          </div>
+          <div v-if="!f.isFree" class="price-row">
+            <v-text-field v-model="f.price" label="Price (USD)" type="number" min="0" step="0.01" prefix="$" hint="Card payments" persistent-hint class="price-field" />
+            <v-text-field v-model="f.priceThb" label="Price (THB, optional)" type="number" min="0" step="0.01" prefix="฿" hint="Needed for PromptPay and bank transfer" persistent-hint class="price-field" />
+          </div>
+          <span v-if="!f.isFree" class="text-caption text-muted">Buyers keep the course for good. Payment methods depend on which prices are set.</span>
         </div>
-        <v-autocomplete v-model="f.tagIds" label="Tags" variant="outlined" multiple chips closable-chips :items="tags.map((t) => ({ title: t.name, value: t.id }))" />
-        <div class="d-flex flex-column ga-2">
+        <v-textarea v-model="f.description" label="Full description" rows="6" auto-grow placeholder="Describe the course" class="span-6" />
+        <div class="d-flex flex-column ga-2 span-6">
           <span class="lbl">What learners will learn</span>
           <div v-for="(o, i) in outcomes" :key="i" class="outcome">
             <label :for="`oc-${i}`" class="sr-only">Learning point {{ i + 1 }}</label>
@@ -118,23 +132,7 @@ async function save() {
           </div>
           <button type="button" class="add-link" @click="outcomes.push('')">+ Add item</button>
         </div>
-      </section>
-
-      <aside class="ed-aside">
-        <section class="panel pa-5 d-flex flex-column ga-3" aria-labelledby="price-h">
-          <h2 id="price-h" class="h3">Pricing</h2>
-          <div role="radiogroup" aria-label="Pricing type" class="seg">
-            <button type="button" role="radio" :aria-checked="f.isFree" @click="f.isFree = true">Free</button>
-            <button type="button" role="radio" :aria-checked="!f.isFree" @click="f.isFree = false">Paid</button>
-          </div>
-          <template v-if="!f.isFree">
-            <v-text-field v-model="f.price" label="Price (USD)" type="number" min="0" step="0.01" prefix="$" hint="Card payments" persistent-hint />
-            <v-text-field v-model="f.priceThb" label="Price (THB, optional)" type="number" min="0" step="0.01" prefix="฿" hint="Needed for PromptPay and bank transfer" persistent-hint />
-          </template>
-          <span class="text-caption text-muted">{{ f.isFree ? 'Anyone with an account can start this course.' : 'Buyers keep the course for good. Payment methods depend on which prices are set.' }}</span>
-        </section>
-      </aside>
-    </div>
+    </section>
     <!-- 2026-12-09: cover and intro video sit under the details, full width, side by side on wide screens. -->
     <div class="ed-media">
       <section class="panel pa-6 d-flex flex-column ga-3" aria-labelledby="cover-h">
@@ -172,27 +170,36 @@ async function save() {
 </template>
 
 <style scoped>
-.ed-split {
+.ed-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 20px;
+  row-gap: 4px;
+  align-items: start;
+}
+@media (min-width: 960px) {
+  .ed-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .span-4 { grid-column: span 4; }
+  .span-6 { grid-column: span 6; }
+  .span-8 { grid-column: span 8; }
+}
+.price-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 24px;
   align-items: flex-start;
+  gap: 16px;
 }
-.ed-main {
-  flex: 999 1 460px;
-  min-width: 0;
+.price-row .seg {
+  flex: 0 0 200px;
 }
-.ed-aside {
-  flex: 1 1 300px;
-  max-width: 380px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+.price-field {
+  flex: 1 1 180px;
 }
-@media (max-width: 860px) {
-  .ed-aside {
-    max-width: none;
-  }
+.price-note {
+  flex: 1 1 160px;
+  align-self: center;
 }
 .ed-media {
   display: grid;
