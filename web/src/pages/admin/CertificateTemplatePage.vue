@@ -4,6 +4,7 @@ import AdminPageHeader from '@/components/admin/AdminPageHeader.vue';
 import ImageUpload from '@/components/admin/ImageUpload.vue';
 import * as api from '@/api/admin/certificateTemplate';
 import { errorMessage } from '@/api/client';
+import { showSaved } from '@/utils/saveSuccess';
 const t = ref<api.CertificateTemplate | null>(null);
 const preview = ref('');
 const previewErr = ref('');
@@ -31,6 +32,7 @@ async function save() {
   err.value = '';
   try {
     t.value = await api.saveTemplate(t.value!);
+    showSaved('Template saved');
     void loadPreview();
   } catch (e) {
     err.value = errorMessage(e);

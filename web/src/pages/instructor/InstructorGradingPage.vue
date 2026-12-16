@@ -8,13 +8,13 @@ import GradingQueue from '@/components/staff/GradingQueue.vue';
 import * as insApi from '@/api/instructor';
 import { errorMessage } from '@/api/client';
 import type { GradingAttempt, GradingRow } from '@/api/admin/grading';
+import { showSaved } from '@/utils/saveSuccess';
 
 const route = useRoute();
 const router = useRouter();
 const rows = ref<GradingRow[] | null>(null);
 const attempt = ref<GradingAttempt | null>(null);
 const saving = ref(false);
-const msg = ref('');
 const err = ref('');
 
 async function load() {
@@ -34,7 +34,7 @@ async function save(g: { questionId: string; points: number; comment?: string }[
   saving.value = true;
   try {
     const r = await insApi.grade(attempt.value!.id, g);
-    msg.value = `Saved: ${r.score}/${r.maxScore}, ${r.passed ? 'passed' : 'not passed'}. The learner was notified.`;
+    await showSaved('Grade saved', `${r.score}/${r.maxScore}, ${r.passed ? 'passed' : 'not passed'}. The learner was notified.`);
     const next = rows.value?.find((x) => x.attemptId !== attempt.value?.id);
     await router.push(next ? `/instructor/grading/${next.attemptId}` : '/instructor/grading');
   } catch (e) {
@@ -61,7 +61,6 @@ async function save(g: { questionId: string; points: number; comment?: string }[
         <v-btn color="primary" :to="`/instructor/grading/${rows[0]!.attemptId}`">Grade the oldest</v-btn>
       </div>
     </div>
-    <v-snackbar :model-value="!!msg" :timeout="5000" @update:model-value="msg = ''">{{ msg }}</v-snackbar>
   </div>
 </template>
 

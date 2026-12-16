@@ -8,6 +8,7 @@ import * as api from '@/api/payoutAccount';
 import { errorMessage } from '@/api/client';
 import type { PayoutAccount, PayoutAccountInput } from '@/types';
 import { countries } from '@/utils/countries';
+import { showSaved } from '@/utils/saveSuccess';
 
 const account = ref<PayoutAccount | null>(null);
 const loaded = ref(false);
@@ -15,7 +16,6 @@ const loadErr = ref('');
 const editing = ref(false);
 const busy = ref(false);
 const err = ref('');
-const saved = ref(false);
 const form = ref<PayoutAccountInput>(blank());
 const countryItems = countries();
 const currencies = ['USD', 'THB', 'EUR', 'GBP', 'JPY', 'CNY', 'SGD', 'HKD', 'AUD', 'CAD', 'MYR', 'IDR', 'PHP', 'VND', 'INR', 'KRW'];
@@ -84,7 +84,6 @@ function edit() {
       }
     : blank();
   err.value = '';
-  saved.value = false;
   editing.value = true;
 }
 
@@ -95,7 +94,7 @@ async function save(ev: Promise<{ valid: boolean }>) {
   try {
     account.value = (await api.save(form.value)).account;
     editing.value = false;
-    saved.value = true;
+    showSaved('Payout account saved');
   } catch (e) {
     err.value = errorMessage(e);
   } finally {
@@ -138,7 +137,6 @@ async function save(ev: Promise<{ valid: boolean }>) {
 
     <template v-else-if="account">
       <PayoutAccountDetails :account="account" mask-account />
-      <span v-if="saved" class="text-caption text-success" role="status">Saved</span>
     </template>
     <div v-else class="callout warning">You have not added payout details yet. Add them so the company can send you your earnings.</div>
   </section>

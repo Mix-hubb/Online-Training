@@ -43,7 +43,6 @@ onMounted(async () => {
   [courses.value, certs.value] = await Promise.all([learningApi.myCourses().catch(() => []), certApi.mine().catch(() => [])]);
 });
 // Edit name and photo (2026-12-02, TID-073): learners only. Instructors and admins edit theirs in their own area.
-const savedToast = ref(false);
 const staffProfile = computed(() => (auth.user?.role === 'ADMIN' ? '/admin/settings' : auth.user?.role === 'INSTRUCTOR' ? '/instructor/profile' : null));
 
 const tone = (s: LearningStatus) => (s === 'COMPLETED' ? 'success' : s === 'WAITING_FOR_INSTRUCTOR' || s === 'LESSONS_RESTARTED' ? 'warning' : s === 'READY_FOR_TEST' ? 'info' : 'neutral');
@@ -69,7 +68,7 @@ const action: Record<LearningStatus, string> = {
           <v-icon icon="mdi-bell-outline" size="20" aria-hidden="true" />Notifications<span v-if="notes.unread" class="count alert">{{ notes.unread }}<span class="sr-only"> new</span></span>
         </button>
       </ProfileCover>
-      <ProfileIdentity :staff-to="staffProfile" @saved="savedToast = true" />
+      <ProfileIdentity :staff-to="staffProfile" />
       <p class="mail">{{ auth.user?.email }}</p>
       <span class="pill success">{{ auth.user?.hasPassword ? 'Email verified' : 'Google account' }}</span>
       <div class="acts">
@@ -137,7 +136,6 @@ const action: Record<LearningStatus, string> = {
       </div>
     </section>
 
-    <v-snackbar v-model="savedToast" :timeout="2500">Profile saved</v-snackbar>
     <v-dialog v-model="notesOpen" max-width="520" scrollable>
       <v-card color="surface">
         <div class="notes-head">

@@ -9,6 +9,7 @@ import * as users from '@/api/admin/users';
 import type { AdminCourse } from '@/api/admin/courses';
 import { errorMessage } from '@/api/client';
 import { percentBp } from '@/utils/format';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ course: AdminCourse }>();
 const rows = ref<ins.CourseInstructorRow[]>([]);
@@ -17,7 +18,6 @@ const pick = ref<string | null>(null);
 const pickShare = ref('0');
 const drafts = ref<Record<string, string>>({});
 const saving = ref<string | null>(null);
-const saved = ref<string | null>(null);
 const err = ref('');
 const free = computed(() => pool.value.filter((u) => !rows.value.some((r) => r.userId === u.id)));
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
@@ -56,13 +56,12 @@ async function add() {
 }
 async function saveShare(r: ins.CourseInstructorRow) {
   err.value = '';
-  saved.value = null;
   const bp = toBp(drafts.value[r.userId] ?? '');
   if (Number.isNaN(bp)) return void (err.value = 'Enter a share from 0 to 100%.');
   saving.value = r.userId;
   try {
     setRows(await ins.setShare(props.course.id, r.userId, bp));
-    saved.value = r.userId;
+    showSaved('Share saved');
   } catch (e) {
     err.value = errorMessage(e);
   } finally {
@@ -110,7 +109,6 @@ async function remove(id: string) {
             :loading="saving === r.userId"
             :disabled="drafts[r.userId] === String(r.sharePercentBp / 100)"
           >Save</v-btn>
-          <span v-if="saved === r.userId" class="text-caption text-success" role="status">Saved</span>
         </form>
         <button type="button" class="row-link danger" @click="remove(r.userId)">Remove</button>
       </li>

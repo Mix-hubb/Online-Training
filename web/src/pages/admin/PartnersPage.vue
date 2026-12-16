@@ -17,6 +17,7 @@ import * as detailsApi from '@/api/details';
 import { errorMessage, fileToBase64 } from '@/api/client';
 import { COMPANY, COMPANY_ADMIN, type Details } from '@/utils/details';
 import { money, percentBp } from '@/utils/format';
+import { showSaved } from '@/utils/saveSuccess';
 
 const rows = ref<api.PartnerRow[]>([]);
 const edit = ref<(api.PartnerInput & { id?: string; sharePercent: string }) | null>(null);
@@ -77,7 +78,10 @@ async function save() {
     showLogo: e.showLogo,
     sharePercentBp: formBp.value,
   };
-  if (await run(() => (e.id ? api.update(e.id, body) : api.create(body)))) edit.value = null;
+  if (await run(() => (e.id ? api.update(e.id, body) : api.create(body)))) {
+    edit.value = null;
+    showSaved('Partner saved');
+  }
 }
 async function logo(p: api.PartnerRow, ev: Event) {
   const f = (ev.target as HTMLInputElement).files?.[0];

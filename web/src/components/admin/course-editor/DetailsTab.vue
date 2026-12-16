@@ -10,6 +10,7 @@ import * as catalog from '@/api/catalog';
 import type { Taxon } from '@/types';
 import { errorMessage } from '@/api/client';
 import type { Level } from '@/types';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ course: api.AdminCourse | null }>();
 const emit = defineEmits<{ saved: [api.AdminCourse] }>();
@@ -31,12 +32,11 @@ const cats = ref<Taxon[]>([]);
 const tags = ref<Taxon[]>([]);
 const busy = ref(false);
 const err = ref('');
-const ok = ref(false);
 /** Intro videos uploaded while this editor is open (the course prop still has the old introVideoId). */
 const introUploaded = ref(0);
 function onIntroUploaded() {
   introUploaded.value++;
-  ok.value = true;
+  showSaved('Intro video uploaded');
 }
 
 watch(
@@ -86,7 +86,7 @@ async function save() {
   };
   try {
     const c = props.course ? await api.update(props.course.id, input) : await api.create(input);
-    ok.value = true;
+    await showSaved(props.course ? 'Changes saved' : 'Course created'); // the parent leaves the page on 'saved'
     emit('saved', c);
   } catch (e) {
     err.value = errorMessage(e);
@@ -165,7 +165,6 @@ async function save() {
     <div class="d-flex justify-end">
       <v-btn color="primary" size="large" :loading="busy" @click="save">{{ course ? 'Save changes' : 'Create course' }}</v-btn>
     </div>
-    <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>
 

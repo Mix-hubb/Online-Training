@@ -13,6 +13,7 @@ import * as insApi from '@/api/admin/instructors';
 import { errorMessage } from '@/api/client';
 import { MAX_CONTACT_LINKS, PLATFORMS, type FooterLink } from '@/utils/contact';
 import { useLanding } from '@/composables/useLanding';
+import { showSaved } from '@/utils/saveSuccess';
 
 const banners = ref<api.Banner[]>([]);
 const sections = ref<api.Section[]>([]);
@@ -20,7 +21,6 @@ const newImg = ref<string | null>(null);
 const newLink = ref('');
 const newAlt = ref('');
 const err = ref('');
-const ok = ref(false);
 const adding = ref(false);
 // Header, footer and home keep the landing data in memory; load it again from the api after every change.
 const { load: reloadLanding } = useLanding();
@@ -97,7 +97,7 @@ async function saveSections() {
     // Drop pins whose instructor is gone, so the save is not refused for them.
     if (insSec.value) setPins(pinnedIds.value);
     sections.value = await api.saveSections(sections.value);
-    ok.value = true;
+    showSaved('Changes saved');
     void reloadLanding(true);
   } catch (e) {
     err.value = errorMessage(e);
@@ -245,7 +245,6 @@ function setField(s: api.Section, k: string, v: string) {
         <div><v-btn variant="outlined" prepend-icon="mdi-plus" :disabled="links.length >= MAX_CONTACT_LINKS" @click="setLinks([...links, { platform: 'facebook', label: '', url: '', visible: true }])">Add contact link</v-btn></div>
       </section>
     </template>
-    <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>
 

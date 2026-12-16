@@ -7,6 +7,7 @@ import NewPasswordFields from '@/components/auth/NewPasswordFields.vue';
 import * as authApi from '@/api/auth';
 import { errorMessage } from '@/api/client';
 import { passwordOk } from '@/utils/rules';
+import { showSaved } from '@/utils/saveSuccess';
 
 const route = useRoute();
 const token = String(route.query.token ?? '');
@@ -23,6 +24,7 @@ async function submit() {
   try {
     await authApi.resetPassword(token, pw.value);
     state.value = 'done';
+    showSaved('Password saved');
   } catch (e) {
     err.value = errorMessage(e);
     if (!err.value.toLowerCase().includes('password')) state.value = 'invalid';

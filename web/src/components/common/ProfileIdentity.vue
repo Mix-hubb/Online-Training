@@ -7,6 +7,7 @@ import { errorMessage, fileToBase64 } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { initials } from '@/utils/format';
 import { checkPhoto, PHOTO_TYPES } from '@/utils/photo';
+import { showSaved } from '@/utils/saveSuccess';
 
 defineProps<{ staffTo?: string | null; hint?: string }>();
 const emit = defineEmits<{ saved: [] }>();
@@ -63,6 +64,7 @@ async function send(what: 'photo' | 'name', body: () => Promise<Parameters<typeo
     auth.setUser((await authApi.updateMe(await body())).user);
     if (what === 'photo') dropDraft();
     else await closeName();
+    showSaved(what === 'photo' ? 'Photo saved' : 'Name saved');
     emit('saved');
   } catch (e) {
     err.value = errorMessage(e);

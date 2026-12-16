@@ -22,7 +22,6 @@ onMounted(async () => {
 const save = async (d: Details) => {
   data.value = await api.saveLearner(d);
 };
-const saved = ref(false);
 /** Swap answers and form, and keep the keyboard focus where the change happened. */
 async function setEditing(on: boolean) {
   editing.value = on;
@@ -45,9 +44,8 @@ async function setEditing(on: boolean) {
       <v-progress-linear :model-value="percent" color="primary" rounded height="6" aria-label="Details filled in" />
       <span class="text-caption text-muted text-no-wrap">{{ done.done }} of {{ done.total }} filled in</span>
     </div>
-    <DetailsForm v-if="editing" cards :sections="LEARNER" :initial="data" :save="save" @saved="setEditing(false), (saved = true)" @cancel="setEditing(false)" />
+    <DetailsForm v-if="editing" cards :sections="LEARNER" :initial="data" :save="save" @saved="setEditing(false)" @cancel="setEditing(false)" />
     <DetailsList v-else-if="data" :sections="LEARNER" :data="data" />
-    <v-snackbar v-model="saved" :timeout="2500">Details saved</v-snackbar>
   </section>
 </template>
 

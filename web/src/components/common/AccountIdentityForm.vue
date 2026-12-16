@@ -7,6 +7,7 @@ import { errorMessage, fileToBase64 } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { initials } from '@/utils/format';
 import { checkPhoto } from '@/utils/photo';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ hint?: string }>();
 const emit = defineEmits<{ saved: [] }>();
@@ -56,7 +57,7 @@ async function save() {
     clearPhoto();
     removePhoto.value = false;
     name.value = r.user.name;
-    done.value = true;
+    showSaved();
     emit('saved');
   } catch (e) {
     err.value = errorMessage(e);
@@ -95,7 +96,6 @@ async function save() {
     />
     <div v-if="err" class="callout danger" role="alert">{{ err }}</div>
     <div class="d-flex align-center ga-3">
-      <span v-if="done" class="text-caption text-success" role="status">Saved</span>
       <v-btn type="submit" color="primary" variant="flat" :loading="saving" :disabled="!changed">Save</v-btn>
     </div>
   </form>

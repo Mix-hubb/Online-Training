@@ -10,6 +10,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import * as reviewsApi from '@/api/reviews';
 import { ApiError, errorMessage } from '@/api/client';
 import { plural } from '@/utils/format';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ slug: string; courseId: string; signedIn: boolean; enrollmentStatus: 'IN_PROGRESS' | 'COMPLETED' | null; preview?: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -81,6 +82,7 @@ async function submit() {
     const r = await reviewsApi.save(props.courseId, { rating: rating.value, body: text.value.trim() });
     mine.value = { canReview: true, review: r };
     editing.value = false;
+    showSaved('Review saved');
     saved.value = 'Thank you. Your review is saved and will show on the course page once an admin approves it.';
     await loadList(true);
     emit('changed');

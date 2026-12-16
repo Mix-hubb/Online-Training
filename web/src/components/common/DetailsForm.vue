@@ -7,6 +7,7 @@ import { errorMessage } from '@/api/client';
 import { countries } from '@/utils/countries';
 import type { DetailField, Details, DetailSection } from '@/utils/details';
 import * as rules from '@/utils/rules';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ sections: DetailSection[]; initial: Details | null; save: (d: Details) => Promise<unknown>; cards?: boolean }>();
 const emit = defineEmits<{ saved: []; cancel: [] }>();
@@ -47,6 +48,7 @@ async function submit(ev: Promise<{ valid: boolean; errors: { id: string | numbe
   err.value = '';
   try {
     await props.save({ ...form.value });
+    showSaved('Details saved');
     emit('saved');
   } catch (e) {
     err.value = errorMessage(e);

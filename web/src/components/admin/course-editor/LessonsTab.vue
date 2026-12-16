@@ -15,6 +15,7 @@ import * as api from '@/api/admin/lessons';
 import type { AdminCourse, AdminLesson } from '@/api/admin/courses';
 import { errorMessage } from '@/api/client';
 import { duration } from '@/utils/format';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = defineProps<{ course: AdminCourse }>();
 const emit = defineEmits<{ changed: [] }>();
@@ -43,6 +44,7 @@ async function save() {
       if (attachmentUrls.length || isFreePreview) await api.update(l.id, { attachmentUrls, isFreePreview });
     }
     edit.value = null;
+    showSaved('Lesson saved');
     emit('changed');
   } catch (e) {
     err.value = errorMessage(e);

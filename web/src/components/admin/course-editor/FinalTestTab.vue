@@ -9,6 +9,7 @@ import { quizApi, type QuestionInput, type QuizBase, type QuizSettings, type Qui
 import type { AdminQuestion } from '@/api/admin/courses';
 import { errorMessage } from '@/api/client';
 import { scope } from '@/api/admin/scope';
+import { showSaved } from '@/utils/saveSuccess';
 
 const props = withDefaults(defineProps<{ course: { id: string; quiz: QuizView }; base?: QuizBase }>(), { base: () => scope() });
 const api = quizApi(props.base);
@@ -19,7 +20,6 @@ const editorOpen = ref(false);
 const del = ref<AdminQuestion | null>(null);
 const busy = ref(false);
 const err = ref('');
-const ok = ref(false);
 // Questions in screen order. Drag a question by its grip (or arrow keys on the grip); saved on drop, one save at a time.
 const qs = ref<AdminQuestion[]>([...(props.course.quiz?.questions ?? [])]);
 let pending = 0;
@@ -54,7 +54,7 @@ async function saveSettings() {
   err.value = '';
   try {
     await api.saveSettings(props.course.id, { ...s.value, timeLimitMin: s.value.timeLimitMin || null });
-    ok.value = true;
+    showSaved('Settings saved');
     emit('changed');
   } catch (e) {
     err.value = errorMessage(e);
@@ -71,6 +71,7 @@ async function saveQuestion(q: QuestionInput) {
     if (editing.value) await api.updateQuestion(editing.value.id, q);
     else await api.addQuestion(quizId, q);
     editorOpen.value = false;
+    showSaved('Question saved');
     emit('changed');
   } catch (e) {
     err.value = errorMessage(e);
@@ -134,7 +135,6 @@ function openEditor(q: AdminQuestion | null) {
     </div>
     <QuestionEditor v-model="editorOpen" :question="editing" :loading="busy" @save="saveQuestion" />
     <ConfirmDialog :model-value="!!del" title="Delete this question?" danger confirm-label="Delete" @update:model-value="del = null" @confirm="remove" />
-    <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>
 

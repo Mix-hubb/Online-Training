@@ -8,6 +8,7 @@ import * as authApi from '@/api/auth';
 import { errorMessage } from '@/api/client';
 import { homeFor, useAuthStore } from '@/stores/auth';
 import { passwordOk } from '@/utils/rules';
+import { showSaved } from '@/utils/saveSuccess';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -28,7 +29,8 @@ async function submit() {
     const r = await authApi.changePassword(auth.user?.hasPassword ? cur.value : undefined, pw.value);
     auth.setUser(r.user);
     done.value = true;
-    setTimeout(() => router.replace(homeFor(r.user.role)), 1200);
+    await showSaved('Password saved');
+    await router.replace(homeFor(r.user.role));
   } catch (e) {
     err.value = errorMessage(e);
   } finally {

@@ -75,7 +75,7 @@ async function onSaved(c: api.AdminCourse) {
     course.value = await api.getOne(c.id);
     return;
   }
-  await router.push({ path: listPath, state: { savedCourse: c.title } });
+  await router.push(listPath); // the save pop-up has already played in DetailsTab
 }
 async function setStatus(s: CourseStatus) {
   err.value = '';

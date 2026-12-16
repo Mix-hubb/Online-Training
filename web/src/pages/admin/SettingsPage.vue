@@ -5,10 +5,10 @@ import AccountIdentityForm from '@/components/common/AccountIdentityForm.vue';
 import * as api from '@/api/admin/settings';
 import { errorMessage } from '@/api/client';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
+import { showSaved } from '@/utils/saveSuccess';
 const b = ref({ bankName: '', accountName: '', accountNumber: '', note: '' });
 const placeholder = ref(false);
 const busy = ref(false);
-const ok = ref(false);
 const err = ref('');
 // USDT wallet (2026-12-02). Not set: learners cannot pick USDT.
 const u = ref({ network: '', address: '', note: '' });
@@ -28,7 +28,7 @@ async function saveUsdt() {
   uBusy.value = true;
   try {
     showUsdt(await api.saveUsdtWallet({ network: u.value.network, address: u.value.address.trim(), note: u.value.note.trim() || undefined }));
-    ok.value = true;
+    showSaved('Settings saved');
   } catch (e) {
     uErr.value = errorMessage(e);
   } finally {
@@ -60,7 +60,7 @@ async function save() {
   try {
     const d = await api.saveBankDetails({ ...b.value, note: b.value.note || undefined });
     placeholder.value = d.placeholder;
-    ok.value = true;
+    showSaved('Settings saved');
   } catch (e) {
     err.value = errorMessage(e);
   } finally {
@@ -123,7 +123,6 @@ async function save() {
     <ConfirmDialog v-model="askRemove" title="Stop offering USDT?" confirm-label="Stop offering" :loading="uBusy" @confirm="removeUsdt">
       Learners will no longer see USDT at checkout. Orders already started keep their address, and their slips can still be checked.
     </ConfirmDialog>
-    <v-snackbar v-model="ok" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>
 

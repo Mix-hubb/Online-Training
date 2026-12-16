@@ -13,6 +13,7 @@ import * as api from '@/api/admin/instructors';
 import { errorMessage } from '@/api/client';
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue';
 import { date, initials, money, percentBp, plural, priceLabel } from '@/utils/format';
+import { showSaved } from '@/utils/saveSuccess';
 
 const route = useRoute();
 const data = ref<api.InstructorDetail | null>(null);
@@ -36,7 +37,6 @@ const approving = ref(false);
 const rejecting = ref(false);
 const reason = ref('');
 const share = ref('');
-const shareSaved = ref(false);
 watch(profile, (p) => (share.value = p ? String(p.sharePercentBp / 100) : ''), { immediate: true });
 async function act(fn: () => Promise<unknown>) {
   busy.value = true;
@@ -55,12 +55,11 @@ async function act(fn: () => Promise<unknown>) {
 const approve = () => act(() => api.approve(String(route.params.id)));
 const reject = () => act(() => api.reject(String(route.params.id), reason.value.trim()));
 async function saveShare() {
-  shareSaved.value = false;
   const v = share.value.trim();
   const n = Number(v);
   if (!/^\d+(\.\d{1,2})?$/.test(v) || n < 0 || n > 100) return void (actErr.value = 'Enter a share from 0 to 100%.');
   await act(() => api.setRevenueShare(String(route.params.id), Math.round(n * 100)));
-  if (!actErr.value) shareSaved.value = true;
+  if (!actErr.value) showSaved('Share saved');
 }
 const mb = (b?: number) => (!b ? '' : b < 100 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
@@ -144,7 +143,6 @@ const fmtAvg = (a: number | null) => (a === null ? '–' : a.toFixed(1));
             <span aria-hidden="true">%</span>
           </span>
           <v-btn type="submit" color="primary" :loading="busy" :disabled="share === String(profile.sharePercentBp / 100)">Save</v-btn>
-          <span v-if="shareSaved" class="text-caption text-success" role="status">Saved</span>
         </form>
       </section>
 

@@ -14,12 +14,12 @@ import { errorMessage, fileToBase64 } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import type { InstructorProfile } from '@/types';
 import type { DetailSection } from '@/utils/details';
+import { showSaved } from '@/utils/saveSuccess';
 
 const auth = useAuthStore();
 const p = ref<InstructorProfile | null>(null);
 const form = ref<api.ProfileFields>({ phone: '', headline: '', bio: '', expertise: [] });
 const busy = ref(false);
-const saved = ref(false);
 const editing = ref(false);
 const err = ref('');
 const input = ref<HTMLInputElement | null>(null);
@@ -71,12 +71,11 @@ const tone = computed(() => (p.value?.status === 'APPROVED' ? 'success' : p.valu
 async function save(e: Promise<{ valid: boolean }>) {
   if (!(await e).valid) return;
   err.value = '';
-  saved.value = false;
   busy.value = true;
   try {
     const wasRejected = p.value?.status === 'REJECTED';
     set(await api.saveProfile({ ...form.value, phone: form.value.phone.trim(), headline: form.value.headline.trim(), bio: form.value.bio.trim() }));
-    saved.value = true;
+    showSaved('Profile saved');
     edit(false);
     if (wasRejected) await auth.refresh();
   } catch (e2) {
@@ -134,7 +133,7 @@ const mb = (b?: number) => (!b ? '' : b < 100 * 1024 ? `${Math.max(1, Math.round
         <v-btn v-if="p?.status === 'APPROVED' && auth.user" color="surface" variant="flat" rounded="pill" prepend-icon="mdi-eye-outline" :to="`/instructors/${auth.user.id}`">View public profile</v-btn>
       </ProfileCover>
       <div class="id">
-        <ProfileIdentity hint="Your full name as learners should see it" @saved="saved = true" />
+        <ProfileIdentity hint="Your full name as learners should see it" />
         <p v-if="p?.headline" class="headline">{{ p.headline }}</p>
         <p class="mail">{{ auth.user?.email }}</p>
         <StatusPill v-if="p" :label="statusLabel" :tone="tone" />
@@ -218,7 +217,6 @@ const mb = (b?: number) => (!b ? '' : b < 100 * 1024 ? `${Math.max(1, Math.round
         </div>
       </section>
     </template>
-    <v-snackbar v-model="saved" :timeout="2500">Saved</v-snackbar>
   </div>
 </template>
 
