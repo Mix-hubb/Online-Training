@@ -131,6 +131,16 @@ login cookie. With the same company domain, login works in every browser.
 3. For the bare domain (`<your-domain>` without www) set a redirect to `www` at the registrar or Cloudflare.
 4. Update the variables and redeploy both: api `API_URL`, `WEB_URL`; web `VITE_API_URL`.
 
+**Until there is a company domain (web on Vercel, 2026-12-03):** the web site forwards `/api/*` to the api
+(`web/vercel.json`), so the browser only ever talks to the web address and Safari / iPhone keep the login cookie.
+
+- web `VITE_API_URL` = `/api` (redeploy the web after changing it). `VITE_PUBLIC_API_URL` stays the Bunny address.
+- api `TRUST_PROXY_HOPS` = `2` (Vercel + Railway), otherwise every visitor shares Vercel's address in the
+  login / sign-up limits. `WEB_URL` stays the Vercel address, `COOKIE_DOMAIN` stays empty.
+- If the api moves to another address, change the `destination` in `web/vercel.json` too.
+- Once the company domain is set up as above, set `VITE_API_URL` back to `https://api.<your-domain>` and
+  `TRUST_PROXY_HOPS` back to `1`.
+
 ## 6. Outside services
 
 - **Google sign-in:** Google Cloud Console → Credentials → the OAuth client → Authorized JavaScript origins:

@@ -11,10 +11,13 @@ export class ApiError extends Error {
 }
 
 /** VITE_API_URL without "https://" would be read as a path on the web site itself (which answers every path
- *  with index.html), so a bare host gets https:// added; a trailing slash is dropped. */
+ *  with index.html), so a bare host gets https:// added; a trailing slash is dropped.
+ *  A value starting with "/" (e.g. "/api") is a path on the web site that Vercel forwards to the api
+ *  (web/vercel.json). Then the login cookie belongs to the web site itself, so Safari / iPhone keep it. */
 function apiBase(raw: string | undefined): string {
   const v = (raw ?? '').trim().replace(/\/+$/, '');
   if (!v) return 'http://localhost:4000';
+  if (v.startsWith('/')) return v;
   return /^https?:\/\//i.test(v) ? v : `https://${v}`;
 }
 export const API_BASE = apiBase(import.meta.env.VITE_API_URL as string | undefined);

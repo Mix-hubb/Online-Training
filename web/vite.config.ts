@@ -11,6 +11,7 @@ import vuetify from 'vite-plugin-vuetify';
  */
 function originOf(value: string | undefined): string {
   const raw = (value ?? '').trim().replace(/\/+$/, '');
+  if (raw.startsWith('/')) return ''; // "/api": same site as the page, nothing to preconnect
   try {
     return raw ? new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin : '';
   } catch {
